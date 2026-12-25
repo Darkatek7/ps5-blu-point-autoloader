@@ -1,0 +1,15 @@
+services:
+  ps5-autoload:
+    build: .
+    image: ps5-autoload:13.00
+    container_name: ps5-autoload
+    network_mode: host
+    privileged: true
+    restart: unless-stopped
+    volumes:
+      - ./ps5-blu-point:/app/ps5-blu-point:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

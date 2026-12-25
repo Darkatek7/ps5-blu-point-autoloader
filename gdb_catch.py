@@ -1,0 +1,10 @@
+import gdb
+gdb.execute("set confirm off")
+gdb.execute("handle SIGSTOP nostop noprint pass")
+gdb.execute("attach 58")
+gdb.execute("continue")
+print("=== CRASH STOPPED ===", flush=True)
+gdb.execute("info registers rip rsp r13 rbx")
+gdb.execute("bt 10")
+gdb.execute("x/4i $pc-8")
+print("=== END ===", flush=True)

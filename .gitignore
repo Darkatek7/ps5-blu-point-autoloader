@@ -1,0 +1,44 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Logs / test output (keep test10.py, drop the logs)
+*.log
+test10*.stdout
+autoload.log
+dryrun.log
+fullrun*.log
+gdb_catch.log
+klog_boot*.log
+probe6.log
+list_*.txt
+
+# Editors / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Secrets / local-only
+.env
+.env.*
+*.local
+secrets/

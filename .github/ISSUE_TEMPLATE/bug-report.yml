@@ -1,0 +1,41 @@
+name: Bug report
+description: Something fails on firmware 13.00 (or another version)
+title: "[Bug] <short description>"
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: version
+    attributes:
+      label: Firmware version
+      options:
+        - "13.00"
+        - "other"
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Failing stage
+      options:
+        - "ASLR bypass / GOT leak"
+        - "TCP pivot"
+        - "KASLR leak"
+        - "Relapse bootstrap / Echo"
+        - "elfldr / autoloader push"
+        - "IPv4 dies after DONE"
+        - "other"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: docker logs output
+      description: The relevant part of `docker logs ps5-autoload` (leak bk=..., recv buffer offset, Error line).
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: How often does it fail? (e.g. 1/10 boots), buffer offset N+0x... from the leak, power-off method (MCP / button / rest mode).

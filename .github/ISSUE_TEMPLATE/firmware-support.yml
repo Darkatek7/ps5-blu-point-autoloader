@@ -1,0 +1,53 @@
+name: Firmware support
+description: Request support for a firmware version other than 13.00
+title: "[FW] Support request: <version>"
+labels: ["firmware", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      text: |
+        Only **13.00** is verified so far. All offsets come from live memory
+        dumps (see `firmware/`). Supporting another firmware means finding the
+        matching `libSceNet`, `libSceLibcInternal` and `libkernel` offsets
+        (see `offsets.py` for the table format).
+  - type: dropdown
+    id: version
+    attributes:
+      label: Firmware version
+      description: The exact firmware version of your console.
+      options:
+        - "12.00"
+        - "12.02"
+        - "13.00 (already supported)"
+        - "13.02"
+        - "13.20"
+        - "14.00"
+        - "other"
+    validations:
+      required: true
+  - type: textarea
+    id: offsets
+    attributes:
+      label: Known offsets / memory dumps
+      description: |
+        Any offsets you already have (dispatcher, timer_mgr, GOT, gadgets),
+        or a link/attachment to a memory dump of libSceNet / libSceLibcInternal /
+        libkernel. If you have none yet, say so — the first step is a dump.
+      placeholder: e.g. libSceNet dispatcher=..., timer_mgr=..., dump attached
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: What works / what fails
+      description: Does the ASLR/GOT leak work on your version? Where does the chain break (TCP pivot, KASLR leak, Relapse bootstrap)?
+      placeholder: e.g. GOT leak OK, KASLR chain crashes before socket()
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I confirmed my firmware version in Settings > System > System Information
+          required: true
+        - label: I checked that no other firmware issue already exists
+          required: true

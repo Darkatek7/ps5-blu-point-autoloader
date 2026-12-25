@@ -1,0 +1,20 @@
+# autoload.txt — payload list for blu_autoload.py
+#
+# Format (compatible with itsPLK/ps5-y2jb-autoloader):
+#   - one ELF filename per line (case-sensitive), relative to --payload-dir
+#   - "#..."      = comment
+#   - "!<ms>"     = wait <ms> milliseconds before sending the NEXT payload
+#   - blank lines = ignored
+#
+# Replace the placeholders below with your actual payload files
+# (kstuff.elf, shadowmount.elf, ... — whatever you currently load via pldmgr).
+# Put the .elf files into this directory (or point --payload-dir elsewhere).
+
+# 1) kernel-side homebrew enabler / payload manager first
+kstuff.elf
+!2000
+
+# 2) then your usual stuff
+shadowmount.elf
+!1500
+goldhen.elf

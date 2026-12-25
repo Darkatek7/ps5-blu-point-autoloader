@@ -1,0 +1,21 @@
+# /etc/systemd/system/blu-autoload.service
+# PS5 DHCPv6 (blu-point) boot exploit -> autoloader.elf -> pldmgr on the PS5
+# Host: 10.0.0.247 (ens18), PS5: 10.0.0.101 (DHCP LAN), FW 13.00
+# Runs as root: exploit.py needs raw sockets (SOCK_RAW) for Router Advertisements.
+# After a successful cycle the service exits and systemd restarts it, so it is
+# always waiting for the next PS5 boot. Turn DHCPv6 off on the UniFi so the
+# rogue server is the only one answering the PS5's DHCPv6 Solicit.
+[Unit]
+Description=PS5 blu-point DHCPv6 boot exploit + autoloader (pldmgr)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/heel/ps5/blu_autoload.py --iface ens18 --target-ip 10.0.0.101 --firmware 13.00 --loop
+Restart=always
+RestartSec=5
+WorkingDirectory=/home/heel/ps5
+
+[Install]
+WantedBy=multi-user.target

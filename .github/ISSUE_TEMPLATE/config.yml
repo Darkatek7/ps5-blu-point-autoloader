@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Firmware support
+    url: https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/new?template=firmware-support.yml
+    about: Request a firmware version other than 13.00
