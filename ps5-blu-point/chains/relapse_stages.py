@@ -1129,11 +1129,12 @@ class RelapseStageMixin:
         r.call_lk('close')
 
         # Repair libSceNet shared state corrupted by the exploit.
-        # repair_net_state() zeros all DHCPv6 globals (fds, state),
-        # releases sceNetSync(3), and restores data_start.
-        # Disabled on 13.00: it kills the IPv4/network state (no ping,
-        # no elfldr) at the end of the chain.
+        # Full repair_net_state() is disabled on 13.00: zeroing the DHCPv6
+        # globals / restoring data_start kills IPv4 at the end of the chain.
+        # But release only sceNetSync(3) so the parked thread does not hold
+        # the lock forever (slow hours-later CE-108262-9).
         # r.repair_net_state()
+        r.release_sync()
 
         if halt:
             r.halt()

@@ -330,6 +330,36 @@ class Rop:
         self.pop_rsi(1)                      # signal value = 1
         self.qw(N + N_SYNC_SIGNAL)
 
+    def release_sync(self):
+        """Release only sceNetSync(3): unlock mutex + signal condvar.
+
+        Minimal version of the tail of repair_net_state() — no zeroing of
+        DHCPv6 globals / data_start, so IPv4 stays alive. Used by
+        stage_done() so the parked thread does not hold the lock forever
+        (hours-later waiter timeouts / CE-108262-9)."""
+        N = self.N
+        LOAD = self.LC + LC_LOAD_RDI
+        self.pop_rdi(N + N_SYNC_OBJ_PTR)
+        self.qw(LOAD)                       # RAX = sync_obj ptr
+        unlock_slot = self.pos() + 8
+        self.pop_rdi(0)
+        self.store()                         # save for unlock
+        self.align()
+        self.set(unlock_slot, self.addr(self.pos() + 8))
+        self.pop_rdi(0)                      # patched to sync_obj
+        self.qw(N + N_PLT_MUTEX_UNLOCK)
+        self.align()
+        self.pop_rdi(N + N_SYNC_OBJ_PTR)
+        self.qw(LOAD)                       # RAX = sync_obj
+        sig_slot = self.pos() + 8
+        self.pop_rdi(0)
+        self.store()
+        self.align()
+        self.set(sig_slot, self.addr(self.pos() + 8))
+        self.pop_rdi(0)                      # patched to sync_obj
+        self.pop_rsi(1)                      # signal value = 1
+        self.qw(N + N_SYNC_SIGNAL)
+
     def call5_lk(self, name, a1, a2, a3, a4):
         """Call a 5-arg LK function.  5th arg (R8) is stale — OK for
         sysctlbyname writes (R8 ≥ 4) and aio_multi_wait mode 0 (unused)."""
