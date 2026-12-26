@@ -50,7 +50,7 @@ body:
     id: offsets
     attributes:
       label: Offset notes (optional)
-      description: Only if a stage fails: offsets you verified against a dump, or a link/attachment to a memory dump of libSceNet / libSceLibcInternal / libkernel.
+      description: "Only if a stage fails: offsets you verified against a dump, or a link/attachment to a memory dump of libSceNet / libSceLibcInternal / libkernel."
   - type: checkboxes
     id: checks
     attributes:
