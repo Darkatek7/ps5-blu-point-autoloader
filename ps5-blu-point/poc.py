@@ -227,7 +227,23 @@ def resolve_interface(iface, ifindex=None):
                    f'adapter index ({_ifindex}) — using scope ID for sockets')
     else:
         _ifname = iface
-        _ifindex = socket.if_nametoindex(iface)
+        try:
+            _ifindex = socket.if_nametoindex(iface)
+        except OSError:
+            print(f'[-] Interface "{iface}" does not exist (configuration error).')
+            try:
+                r = subprocess.run(['ip', '-o', 'link'],
+                                   capture_output=True, text=True, timeout=5)
+                if r.returncode == 0:
+                    names = [ln.split(':')[1] for ln in r.stdout.splitlines()
+                             if ':' in ln]
+                    if names:
+                        print(f'    Available interfaces: {", ".join(names)}')
+            except Exception:
+                pass
+            print('    Fix the IFACE setting (environment variable) or pass '
+                  '--ifindex N.')
+            sys.exit(2)   # 2 = configuration error (distinct from transient failures)
         _scopeid = _ifindex
         _scapy_iface = iface
 

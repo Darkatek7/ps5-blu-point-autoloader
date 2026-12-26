@@ -33,7 +33,7 @@ runs `blu_autoload.py`, then sleeps 10 s and tries again.
 ```bash
 git clone https://github.com/Darkatek7/ps5-blu-point-autoloader.git
 cd ps5-blu-point-autoloader
-docker compose up -d --build   # build image ps5-autoload:13.00, start daemon
+docker compose up -d --build   # build image ps5-autoload:latest, start daemon
 docker logs -f ps5-autoload    # watch Solicit / GOT / KASLR / DONE
 docker compose ps              # container status
 docker compose restart         # restart the daemon
@@ -45,35 +45,48 @@ Host reboot: the container restarts itself (`restart: unless-stopped`).
 For a truly hands-free host, add an `@reboot` cron entry:
 
 ```cron
-@reboot cd /home/heel/ps5-blu-point-autoloader && docker compose up -d
+@reboot cd /opt/ps5-blu-point-autoloader && docker compose up -d   # where you cloned it
 ```
 
 ### Configure your setup
 
-Defaults (tested): interface `ens18`, PS5 IPv4 `10.0.0.101`, firmware `13.00`.
-They are baked into `docker-entrypoint.sh` — edit the `--iface`, `--target-ip`
-and `--firmware` flags there, then rebuild:
+**Everything is configured via environment variables — nothing deployment
+specific is hardcoded in code** (12-factor). CLI flags still exist and win
+over the environment; the environment wins over defaults.
 
-```bash
-docker compose up -d --build
-```
+| Variable | Meaning | Default |
+|---|---|---|
+| `TARGET_IP` | PS5 IPv4 address (its DHCPv4 lease) | — **required** |
+| `IFACE` | network interface facing the PS5 (L2) | `eth0` |
+| `PS5_FIRMWARE` | PS5 firmware version | `13.00` |
+| `PS5_MAC` | PS5 MAC — the IPv6 link-local is **derived** from it (EUI-64) | unset → derived from ARP at runtime |
+| `PS5_LL` | PS5 IPv6 link-local, explicit (overrides `PS5_MAC`) | unset → derived |
+| `PAYLOAD` | blu-point payload name | `relapse` |
+| `RETRY_DELAY` | seconds between whole-cycle retries | `10` (Docker entrypoint) / `2` (in-process `--loop`) |
+| `DATA_DIR` | FHS standard: payloads, `autoloader.elf` | `/var/lib/ps5-blu-point` |
+| `LOG_DIR` | FHS standard: `autoload.log`, test logs | `/var/log/ps5-blu-point` |
+| `ELFDR_PORT` | elfldr payload port (NOT the 9020 exploit pivot) | `9021` |
+| `AUTOLOADER` / `CONFIG` | explicit paths, override `DATA_DIR` | `$DATA_DIR/autoloader.elf` → falls back to the copy bundled with the code (e.g. `/app/autoloader.elf`), `$DATA_DIR/autoload.txt` |
 
-The PS5's link-local address is auto-detected from its DHCPv6 Solicit
-(`--ps5-ll` is only a fallback; the default `fe80::b61f:4dff:fe2f:ff33`
-matches the tested console). The `ps5-blu-point/` directory is bind-mounted
-read-only, so exploit changes apply on the next cycle without a rebuild —
-only `blu_autoload.py`, `autoload.txt` and `autoloader.elf` are baked into
-the image (rebuild to change those).
+Deployment-specific values (tested here: `IFACE=ens18`,
+`TARGET_IP=10.0.0.101`, `PS5_MAC=b4:1f:4d:2f:ff:33`) are set in
+`docker-compose.yml` under `environment:` — edit them there, no rebuild
+needed for env changes (the entrypoint reads them at start).
+
+The PS5's link-local address is derived from `PS5_MAC`, or auto-detected
+from its DHCPv6 Solicit / ARP entry at runtime when neither is set.
+The `ps5-blu-point/` directory is bind-mounted read-only, so exploit
+changes apply on the next cycle without a rebuild — only `blu_autoload.py`,
+`autoload.txt` and `autoloader.elf` are baked into the image (rebuild to
+change those). `DATA_DIR` / `LOG_DIR` are bind-mounted (see compose file)
+so payloads and logs survive container rebuilds.
+
+**Exit codes:** `0` success, `1` transient failure (retried), `2`
+configuration error (bad `IFACE`, missing `autoloader.elf`, unknown
+`PS5_FIRMWARE`, …) — the wrappers do NOT retry on `2`, they exit so you
+fix the environment.
 
 Notes:
-
-- Turn DHCPv6 **off** on your router/UniFi so the rogue DHCPv6 server in the
-  container is the only one answering the PS5's Solicit.
-- Each boot = one exploit attempt. Retries without a reboot often fail
-  because the lease and buffer state are already consumed.
-- After success: elfldr on `9021`, ftpsrv on `2121`, ping `10.0.0.101` —
-  IPv4 stays alive. Boot the console normally (BT wake via Remote Play /
-  PS5 MCP `ps5_power_off` → `ps5_boot_normal`); no Y2JB, no Store step.
 
 ## Firmware support
 

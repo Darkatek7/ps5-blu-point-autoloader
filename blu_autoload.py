@@ -43,20 +43,36 @@ Config format (autoload.txt — compatible with itsPLK/ps5-y2jb-autoloader)
 
 Usage
 -----
-    # this setup: host 10.0.0.247 (ens18), PS5 10.0.0.101 via DHCP LAN, FW 13.00:
-    sudo python3 blu_autoload.py --iface ens18 --target-ip 10.0.0.101 --firmware 13.00
+    Everything is configurable via environment variables (12-factor).
+    CLI flags win over environment variables, which win over defaults.
 
-    # elfldr already running (e.g. you ran exploit.py yourself) — only push autoloader:
-    sudo python3 blu_autoload.py --skip-exploit --target-ip 10.0.0.101
+    IFACE=ens18 TARGET_IP=10.0.0.101 PS5_FIRMWARE=13.00 \
+    PS5_MAC=b4:1f:4d:2f:ff:33 PAYLOAD=relapse \
+    sudo python3 blu_autoload.py
+
+    # elfldr already running (e.g. you ran exploit.py yourself) - only push autoloader:
+    sudo python3 blu_autoload.py --skip-exploit
 
     # see what would happen without touching the console:
     python3 blu_autoload.py --dry-run
 
+Configuration variables (full table in README.md):
+    IFACE, TARGET_IP, PS5_FIRMWARE, PS5_MAC, PS5_LL, PAYLOAD,
+    RETRY_DELAY, ELFDR_PORT, DATA_DIR, LOG_DIR, AUTOLOADER, CONFIG
+
+autoloader.elf resolution: AUTOLOADER > $DATA_DIR/autoloader.elf > the copy
+bundled with the code (baked into the image next to blu_autoload.py).
+
+Exit codes: 0 = success, 1 = transient failure, 2 = configuration error
+(bad IFACE, missing file, unknown firmware, ...). The wrappers
+(docker-entrypoint.sh, start-autoload.sh, the systemd unit) must NOT
+retry on exit code 2.
+
 The PS5 needs NO manual IP: DHCPv6 is link-local, the TCP pivot / elfldr
-push just use the PS5's normal DHCPv4 address (10.0.0.101). The only PS5-side
-prerequisite is a working pldmgr setup (/data/pldmgr/autoload.txt) — which
-this console already has. On the UniFi, turn DHCPv6 off so the rogue server
-is the only one answering the Solicit.
+push just use the PS5's normal DHCPv4 address (TARGET_IP). The only
+PS5-side prerequisite is a working pldmgr setup (/data/pldmgr/autoload.txt).
+On the UniFi, turn DHCPv6 off so the rogue server is the only one answering
+the Solicit.
 """
 
 import argparse
@@ -66,10 +82,90 @@ import subprocess
 import sys
 import time
 
-# elfldr serves payloads here. 9020 is only the exploit's temporary pivot.
-DEFAULT_ELFLODR_PORT = 9021
-# Your console firmware. 13.00 is fully supported by blu-point (8.00-13.60 full chain).
-DEFAULT_FIRMWARE = "13.00"
+# ---------------------------------------------------------------------------
+# Configuration (12-factor): everything is driven by environment variables,
+# with CLI flags overriding them (see main()). Defaults below are sane but
+# deployment-specific values (IFACE, TARGET_IP, PS5_MAC, ...) are meant to be
+# supplied via the environment / a .env file, NOT hardcoded in code.
+#
+#   IFACE         network interface facing the PS5 (L2).            default: eth0
+#   TARGET_IP     PS5 IPv4 address (its DHCPv4 address).            default: (required)
+#   PS5_FIRMWARE  PS5 firmware version (8.00-13.60 full chain).     default: 13.00
+#   PS5_MAC       PS5 MAC -> link-local derived (EUI-64).           default: (derive at runtime)
+#   PS5_LL        PS5 IPv6 link-local (overrides MAC derivation).   default: (derive at runtime)
+#   PAYLOAD       blu-point payload name.                           default: relapse
+#   RETRY_DELAY   seconds between whole-cycle retries (--loop).     default: 2
+#   ELFDR_PORT    elfldr payload port (NOT the 9020 exploit pivot). default: 9021
+#   DATA_DIR      where payload ELFs / autoloader.elf are looked up. default: /var/lib/ps5-blu-point
+#   LOG_DIR       where the daemon writes autoload.log.             default: /var/log/ps5-blu-point
+#   AUTOLOADER    explicit path to autoloader.elf. default: $DATA_DIR/autoloader.elf,
+#                 falling back to the copy bundled with the code (e.g. /app/).
+#   CONFIG        explicit path to autoload.txt (only --use-config).default: <DATA_DIR>/autoload.txt
+# ---------------------------------------------------------------------------
+DEFAULT_FIRMWARE   = "13.00"      # PS5_FIRMWARE (verified version, kept as the safe default)
+DEFAULT_ELFDR_PORT = 9021         # elfldr serves payloads here. 9020 is only the exploit's temporary pivot.
+DEFAULT_IFACE      = "eth0"
+DEFAULT_RETRY_DELAY = 2.0
+DEFAULT_DATA_DIR   = "/var/lib/ps5-blu-point"
+DEFAULT_LOG_DIR    = "/var/log/ps5-blu-point"
+
+EXIT_OK, EXIT_TRANSIENT, EXIT_CONFIG = 0, 1, 2
+
+
+def env(name, default):
+    """Read a configuration value from the environment, falling back to default."""
+    val = os.environ.get(name)
+    return val if (val is not None and val != "") else default
+
+
+def mac_to_link_local(mac):
+    """Derive the IPv6 link-local address from a MAC (EUI-64, U/L bit flipped).
+
+    Returns None when the MAC is missing or malformed (caller then lets the
+    exploit derive it from ARP at runtime)."""
+    if not mac:
+        return None
+    m = mac.replace(":", "").replace("-", "").strip()
+    if len(m) != 12:
+        return None
+    try:
+        b = bytes.fromhex(m)
+    except ValueError:
+        return None
+    b0 = b[0] ^ 0x02
+    return (f"fe80::{b0:02x}{b[1]:02x}:{b[2]:02x}"
+            f"ff:fe{b[3]:02x}:{b[4]:02x}{b[5]:02x}")
+
+
+def ensure_dirs(*dirs):
+    """Best-effort creation of the standard FHS data/log directories."""
+    for d in dirs:
+        if not d:
+            continue
+        try:
+            os.makedirs(d, exist_ok=True)
+        except OSError as e:
+            print(f"[!] could not create directory {d}: {e} (continuing)")
+
+
+def resolve_autoloader(script_dir, data_dir):
+    """Locate autoloader.elf.
+
+    Precedence:
+      1. AUTOLOADER env var / --autoloader (explicit)
+      2. $DATA_DIR/autoloader.elf (user-provided payload, FHS data dir)
+      3. the copy bundled with the code (baked into the image next to
+         blu_autoload.py - the original behaviour, e.g. /app/autoloader.elf)
+    """
+    explicit = env("AUTOLOADER", None)
+    if explicit:
+        return explicit
+    for cand in (os.path.join(data_dir, "autoloader.elf"),
+                 os.path.join(script_dir, "autoloader.elf")):
+        if os.path.isfile(cand):
+            return cand
+    # Nothing found: point at DATA_DIR so the error message is actionable.
+    return os.path.join(data_dir, "autoloader.elf")
 
 
 # ──────────────────────────── config parsing ────────────────────────────
@@ -85,7 +181,8 @@ def parse_config(path, payload_dir):
     itsPLK autoloader semantics. ``#`` starts a comment; blank lines are ignored.
     """
     if not os.path.isfile(path):
-        sys.exit(f"[!] config not found: {path}")
+        print(f"[!] config not found: {path}")
+        sys.exit(EXIT_CONFIG)
 
     steps = []
     pending_delay_ms = 0
@@ -110,19 +207,24 @@ def parse_config(path, payload_dir):
 
 # ──────────────────────────── exploit runner ────────────────────────────
 
-def run_exploit(exploit_py, iface, target_ip, firmware, verbose, ps5_ll=None):
+def run_exploit(exploit_py, iface, target_ip, firmware, verbose,
+                ps5_ll=None, payload="relapse"):
     """Run blu-point's exploit.py (Relapse chain) as a subprocess.
 
     exploit.py sends Router Advertisements and waits for the PS5's DHCPv6
     Solicit (up to ~3 min), runs the full chain, launches elfldr, then exits.
     Needs root (raw sockets). Output is streamed straight to the terminal.
+    Returns the child exit code (see module EXIT_* constants).
     """
+    if not os.path.isfile(exploit_py):
+        print(f"[!] exploit.py not found at: {exploit_py} (use --exploit-path)")
+        return EXIT_CONFIG
     cmd = [
         sys.executable, exploit_py,
         "--iface", iface,
         "--target-ip", target_ip,
         "--firmware", firmware,
-        "--payload", "relapse",
+        "--payload", payload,
     ]
     if ps5_ll:
         # Fixed PS5 link-local (MAC-derived). Without it, when the PS5
@@ -133,10 +235,14 @@ def run_exploit(exploit_py, iface, target_ip, firmware, verbose, ps5_ll=None):
         cmd.append("-v")
     print(f"[*] Exploit: {' '.join(cmd)}")
     try:
-        return subprocess.run(cmd).returncode
+        rc = subprocess.run(cmd).returncode
     except FileNotFoundError:
         print(f"[!] exploit.py not found at: {exploit_py} (use --exploit-path)")
-        return 1
+        return EXIT_CONFIG
+    # exploit.py/poc.py use exit code 2 for configuration errors (e.g. a bad
+    # IFACE). Propagate it so the caller can distinguish "do not retry" from
+    # "transient, retry".
+    return rc
 
 
 # ──────────────────────────── elfldr interaction ────────────────────────────
@@ -192,7 +298,13 @@ def do_cycle(args, steps):
     # 1) kernel exploit (unless elfldr is already up)
     if not args.skip_exploit:
         rc = run_exploit(args.exploit_path, args.iface, args.target_ip,
-                         args.firmware, args.verbose, args.ps5_ll)
+                         args.firmware, args.verbose, args.ps5_ll,
+                         payload=args.payload)
+        if rc == EXIT_CONFIG:
+            print(f"[-] exploit.py exited with code {rc}: configuration error "
+                  f"(not retrying)")
+            args._config_error = True
+            return False
         if rc != 0:
             print(f"[-] exploit.py exited with code {rc}")
             return False
@@ -268,23 +380,44 @@ def main():
         description="Run PS5 blu-point Relapse exploit, then push autoloader.elf to elfldr (TCP 9021) so pldmgr starts on the PS5.",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
-    ap.add_argument("--iface", default="ens18", help="network interface facing the PS5 (L2)")
-    ap.add_argument("--target-ip", default="10.0.0.101",
-                    help="PS5 IP reachable over IPv4 (its DHCPv4 address; DHCPv6 is link-local)")
-    ap.add_argument("--firmware", default=DEFAULT_FIRMWARE, help="PS5 firmware version")
-    ap.add_argument("--ps5-ll", default="fe80::b61f:4dff:fe2f:ff33",
-                    help="PS5 IPv6 link-local (filters foreign DHCPv6 Solicits)")
-    ap.add_argument("--autoloader", default=os.path.join(script_dir, "autoloader.elf"),
-                    help="itsPLK unified-autoloader .elf pushed after the exploit (default mode)")
+    # Defaults are read from the environment (12-factor); CLI flags override.
+    ap.add_argument("--iface", default=env("IFACE", DEFAULT_IFACE),
+                    help="network interface facing the PS5 (L2) [env: IFACE]")
+    ap.add_argument("--target-ip", default=env("TARGET_IP", None),
+                    help="PS5 IP reachable over IPv4 (its DHCPv4 address; "
+                         "DHCPv6 is link-local) [env: TARGET_IP]")
+    ap.add_argument("--firmware", default=env("PS5_FIRMWARE", DEFAULT_FIRMWARE),
+                    help="PS5 firmware version [env: PS5_FIRMWARE]")
+    ap.add_argument("--ps5-mac", default=env("PS5_MAC", None),
+                    help="PS5 MAC address; its IPv6 link-local is derived "
+                         "(EUI-64). Without it the exploit derives the "
+                         "link-local from ARP at runtime [env: PS5_MAC]")
+    ap.add_argument("--ps5-ll", default=env("PS5_LL", None),
+                    help="PS5 IPv6 link-local (overrides --ps5-mac; filters "
+                         "foreign DHCPv6 Solicits) [env: PS5_LL]")
+    ap.add_argument("--payload", default=env("PAYLOAD", "relapse"),
+                    help="blu-point payload name [env: PAYLOAD]")
+    ap.add_argument("--retry-delay", type=float,
+                    default=float(env("RETRY_DELAY", DEFAULT_RETRY_DELAY)),
+                    help="seconds between whole-cycle retries with --loop "
+                         "[env: RETRY_DELAY]")
+    data_dir = env("DATA_DIR", DEFAULT_DATA_DIR)
+    log_dir = env("LOG_DIR", DEFAULT_LOG_DIR)
+    ap.add_argument("--autoloader", default=resolve_autoloader(script_dir, data_dir),
+                    help="itsPLK unified-autoloader .elf pushed after the exploit "
+                         "(default mode). Resolution: AUTOLOADER env/flag, "
+                         "else $DATA_DIR/autoloader.elf, else the copy bundled "
+                         "with the code")
     ap.add_argument("--use-config", action="store_true",
                     help="push payloads from a host-side --config list instead of autoloader.elf")
-    ap.add_argument("--config", default=os.path.join(script_dir, "autoload.txt"),
-                    help="autoload.txt-style payload list (only with --use-config)")
+    ap.add_argument("--config", default=env("CONFIG", os.path.join(data_dir, "autoload.txt")),
+                    help="autoload.txt-style payload list (only with --use-config) "
+                         "[env: CONFIG, default $DATA_DIR/autoload.txt]")
     ap.add_argument("--payload-dir", default=None,
                     help="directory containing the ELF files (default: directory of --config)")
     ap.add_argument("--exploit-path", default=os.path.join(script_dir, "ps5-blu-point", "exploit.py"),
                     help="path to ps5-blu-point/exploit.py")
-    ap.add_argument("--elfldr-port", type=int, default=DEFAULT_ELFLODR_PORT,
+    ap.add_argument("--elfldr-port", type=int, default=env("ELFDR_PORT", DEFAULT_ELFDR_PORT),
                     help="elfldr payload port (9021; NOT the 9020 exploit pivot)")
     ap.add_argument("--skip-exploit", action="store_true",
                     help="don't run exploit.py; only push payloads to an already-running elfldr")
@@ -300,34 +433,63 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true", help="verbose exploit output")
     args = ap.parse_args()
 
+    # --- validate / derive configuration (exit 2 = config error, do not retry) ---
+    if not args.target_ip:
+        ap.error("TARGET_IP is required (set the TARGET_IP environment variable "
+                 "or pass --target-ip)")
+    if args.ps5_ll:
+        ll_source = "--ps5-ll / PS5_LL"
+    elif args.ps5_mac:
+        args.ps5_ll = mac_to_link_local(args.ps5_mac)
+        if not args.ps5_ll:
+            print(f"[!] invalid PS5_MAC: {args.ps5_mac!r} (expected "
+                  f"aa:bb:cc:dd:ee:ff)")
+            sys.exit(EXIT_CONFIG)
+        ll_source = f"derived from PS5_MAC {args.ps5_mac}"
+    else:
+        ll_source = None
+    if ll_source:
+        print(f"[*] PS5 link-local: {args.ps5_ll} ({ll_source})")
+
+    # --- standard FHS directories (created best-effort, writable by the daemon) ---
+    ensure_dirs(data_dir, log_dir)
+
     if args.payload_dir is None:
-        args.payload_dir = os.path.dirname(os.path.abspath(args.config)) or script_dir
+        args.payload_dir = os.path.dirname(os.path.abspath(args.config)) or data_dir
 
     steps = []
     if args.use_config:
         steps = parse_config(args.config, args.payload_dir)
         if not any(k == "file" for k, _ in steps):
-            sys.exit("[!] no payload files listed in config")
+            sys.exit(EXIT_CONFIG)
     elif not os.path.isfile(args.autoloader):
-        sys.exit(f"[!] autoloader not found: {args.autoloader} "
-                 "(download ps5-unified-autoloader release, or use --use-config)")
+        print(f"[!] autoloader not found: {args.autoloader}")
+        print(f"    Looked in: {os.path.join(data_dir, 'autoloader.elf')} (DATA_DIR) "
+              f"and {os.path.join(script_dir, 'autoloader.elf')} (bundled).")
+        print(f"    Put autoloader.elf in {data_dir}, set AUTOLOADER, "
+              f"or use --use-config.")
+        sys.exit(EXIT_CONFIG)
 
     if args.dry_run:
         print_plan(steps, args)
-        return 0
+        return EXIT_OK
 
     attempt = 0
     while True:
         attempt += 1
+        args._config_error = False
         print(f"\n=== cycle {attempt} ===")
         if do_cycle(args, steps):
             print("\n*** done: all payloads pushed ***")
-            return 0
+            return EXIT_OK
+        if getattr(args, "_config_error", False):
+            print("\n[-] configuration error: fix the settings and restart")
+            return EXIT_CONFIG
         if not (args.loop or attempt <= args.retries):
             print("\n[-] cycle failed")
-            return 1
-        print("[*] retrying ...")
-        time.sleep(2.0)
+            return EXIT_TRANSIENT
+        print(f"[*] retrying in {args.retry_delay:.0f}s ...")
+        time.sleep(args.retry_delay)
 
 
 if __name__ == "__main__":

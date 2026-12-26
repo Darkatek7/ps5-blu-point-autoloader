@@ -1,13 +1,41 @@
 services:
   ps5-autoload:
     build: .
-    image: ps5-autoload:13.00
+    image: ps5-autoload:latest
     container_name: ps5-autoload
     network_mode: host
     privileged: true
     restart: unless-stopped
+    # ---------------------------------------------------------------------
+    # All settings live here (environment), not in code. 12-factor:
+    #   IFACE         interface facing the PS5 (L2)
+    #   TARGET_IP     PS5 IPv4 address (REQUIRED)
+    #   PS5_FIRMWARE  PS5 firmware version (tables: 8.00-13.60 full chain)
+    #   PS5_MAC       PS5 MAC (link-local is derived via EUI-64) - optional,
+    #                 if unset the exploit derives the link-local from ARP
+    #   PAYLOAD       blu-point payload (relapse)
+    #   RETRY_DELAY   seconds between whole-cycle retries (entrypoint loop)
+    #   DATA_DIR      payloads / autoloader.elf (FHS standard)
+    #   LOG_DIR       autoload.log (FHS standard)
+    # ---------------------------------------------------------------------
+    environment:
+      IFACE: eth0
+      TARGET_IP: 192.168.0.2
+      PS5_FIRMWARE: "13.00"
+      #PS5_MAC: "b4:1f:4d:2f:ff:33"   # remove to derive the link-local from ARP
+      PAYLOAD: relapse
+      RETRY_DELAY: "10"
+      DATA_DIR: /var/lib/ps5-blu-point
+      LOG_DIR: /var/log/ps5-blu-point
     volumes:
       - ./ps5-blu-point:/app/ps5-blu-point:ro
+      # FHS-standard, persistent:
+      - type: bind
+        source: ./data
+        target: /var/lib/ps5-blu-point
+      - type: bind
+        source: ./logs
+        target: /var/log/ps5-blu-point
     logging:
       driver: json-file
       options:

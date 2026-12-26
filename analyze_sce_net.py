@@ -1,7 +1,10 @@
-import struct, sys
+import struct, sys, os
 from elftools.elf.elffile import ELFFile
 
-path = sys.argv[1] if len(sys.argv) > 1 else '/home/heel/ps5/firmware/libSceNet.sprx'
+# Firmware path: CLI arg, or FIRMWARE_DIR env var, or the repo firmware/ dir.
+default_dir = os.environ.get("FIRMWARE_DIR",
+                             os.path.join(os.path.dirname(os.path.abspath(__file__)), "firmware"))
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(default_dir, "libSceNet.sprx")
 data = open(path,'rb').read()
 print("magic:", data[:4], "size:", len(data))
 f = ELFFile(open(path,'rb'))

@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
 import subprocess, sys, time, os
-sys.path.insert(0, "/home/heel/ps5-mcp/server")
-os.environ.setdefault("PS5_IP", "10.0.0.101")
+
+# Configuration via environment (12-factor); see README.md "Configuration".
+#   PS5_MCP_SERVER  path to the ps5-mcp server package
+#   PS5_IP          PS5 IPv4 address
+#   PS5_HA_SSH_HOST Home Assistant SSH host used by the MCP tools
+PS5_MCP_SERVER = os.environ.get("PS5_MCP_SERVER")
+if not PS5_MCP_SERVER:
+    sys.exit("[!] set PS5_MCP_SERVER (path to the ps5-mcp server package)")
+sys.path.insert(0, PS5_MCP_SERVER)
+
+PS5_IP = os.environ.get("PS5_IP", "")
 os.environ.setdefault("PS5_HA_SSH_HOST", "homeassistant-rpi")
 from ps5mcp import tools
 
 def port_open(p):
     import socket
     try:
-        with socket.create_connection(("10.0.0.101", p), timeout=2): return True
+        with socket.create_connection((PS5_IP, p), timeout=2): return True
     except OSError: return False
 
 for i in range(1, 7):

@@ -78,24 +78,36 @@ sudo python3 blu_autoload.py --skip-exploit --target-ip 10.77.0.2
 python3 blu_autoload.py --config autoload.txt --dry-run
 ```
 
-Wichtige Optionen:
+Wichtige Optionen (jeweils über Environment-Variable überschreibbar,
+CLI > Env > Default):
 
-| Flag | Bedeutung |
-|------|-----------|
-| `--iface` | Interface zur PS5 (Default `eth0`) |
-| `--target-ip` | erreichbare IPv4 der PS5 (isoliert: `10.77.0.2`; LAN: DHCPv4-Adresse) |
-| `--firmware` | PS5-Firmware (Default `13.00`, unterstützt) |
-| `--config` / `--payload-dir` | Pfad zu `autoload.txt` bzw. ELF-Verzeichnis |
-| `--elfldr-port` | Payload-Port (Default `9021`) |
-| `--skip-exploit` | Exploit überspringen, nur Payloads pushen |
-| `--retries N` / `--loop` | bei Fehler ganz neu versuchen (PS5 bootet spät) |
-| `--dry-run` | nur Plan ausgeben |
+| Flag | Env | Bedeutung |
+|------|-----|-----------|
+| `--iface` | `IFACE` | Interface zur PS5 (Default `eth0`) |
+| `--target-ip` | `TARGET_IP` | erreichbare IPv4 der PS5 (isoliert: `10.77.0.2`; LAN: DHCPv4-Adresse) — **Pflicht** |
+| `--firmware` | `PS5_FIRMWARE` | PS5-Firmware (Default `13.00`, unterstützt) |
+| `--ps5-mac` | `PS5_MAC` | PS5-MAC → Link-local wird abgeleitet (EUI-64) |
+| `--payload` | `PAYLOAD` | Payload-Name (Default `relapse`) |
+| `--retry-delay` | `RETRY_DELAY` | Wartezeit (s) zwischen `--loop`-Zyklen (Default `2`) |
+| `--config` / `--payload-dir` | `CONFIG` | Pfad zu `autoload.txt` bzw. ELF-Verzeichnis |
+| `--elfldr-port` | `ELFDR_PORT` | Payload-Port (Default `9021`) |
+| `--skip-exploit` | — | Exploit überspringen, nur Payloads pushen |
+| `--retries N` / `--loop` | — | bei Fehler ganz neu versuchen (PS5 bootet spät) |
+| `--dry-run` | — | nur Plan ausgeben |
+
+`DATA_DIR` (Default `/var/lib/ps5-blu-point`) und `LOG_DIR`
+(Default `/var/log/ps5-blu-point`) sind die FHS-Standardpfade für
+Payloads bzw. Logs.
 
 ## On-Bot Dauerbetrieb
 
 Damit es wirklich „beim Booten" läuft, muss das Script auf dem Host **vorher**
 laufen und lauscht dann auf den Solicit. Einfach als systemd-Service (mit
 `Restart=always`) oder in einer Endlosschleife (`--loop`) starten:
+
+Alle Einstellungen kommen aus der Umgebung (12-factor), z. B.
+`/etc/ps5-blu-point.env` — nichts Deployment-spezifisches ist im
+Service-File hardcodiert:
 
 ```ini
 # /etc/systemd/system/blu-autoload.service
@@ -105,15 +117,24 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/bin/python3 /home/heel/ps5/blu_autoload.py --iface eth0 --target-ip 10.77.0.2 --firmware 13.00 --loop
-Restart=always
+EnvironmentFile=-/etc/ps5-blu-point.env
+ExecStart=/usr/bin/python3 /opt/ps5-blu-point-autoloader/blu_autoload.py
+Restart=on-failure
 RestartSec=5
+StateDirectory=ps5-blu-point
+LogsDirectory=ps5-blu-point
 
 [Install]
 WantedBy=multi-user.target
 ```
 
 ```bash
+cat > /etc/ps5-blu-point.env <<'EOF'
+IFACE=ens18
+TARGET_IP=10.0.0.101
+PS5_FIRMWARE=13.00
+PS5_MAC=b4:1f:4d:2f:ff:33
+EOF
 sudo systemctl daemon-reload
 sudo systemctl enable --now blu-autoload
 ```

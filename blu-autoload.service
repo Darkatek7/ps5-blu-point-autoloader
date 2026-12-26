@@ -1,10 +1,34 @@
 # /etc/systemd/system/blu-autoload.service
-# PS5 DHCPv6 (blu-point) boot exploit -> autoloader.elf -> pldmgr on the PS5
-# Host: 10.0.0.247 (ens18), PS5: 10.0.0.101 (DHCP LAN), FW 13.00
+#
+# PS5 DHCPv6 (blu-point) boot exploit -> autoloader.elf -> pldmgr on the PS5.
 # Runs as root: exploit.py needs raw sockets (SOCK_RAW) for Router Advertisements.
 # After a successful cycle the service exits and systemd restarts it, so it is
-# always waiting for the next PS5 boot. Turn DHCPv6 off on the UniFi so the
+# always waiting for the next PS5 boot. Turn DHCPv6 off on your router so the
 # rogue server is the only one answering the PS5's DHCPv6 Solicit.
+#
+# Configuration is 100% environment-driven (12-factor): create
+#   /etc/ps5-blu-point.env
+# with e.g.:
+#   IFACE=ens18
+#   TARGET_IP=10.0.0.101
+#   PS5_FIRMWARE=13.00
+#   PS5_MAC=b4:1f:4d:2f:ff:33     # or PS5_LL=fe80::... (or leave both unset:
+#                                  # the link-local is derived from ARP at runtime)
+#   PAYLOAD=relapse
+#   RETRY_DELAY=5
+#   DATA_DIR=/var/lib/ps5-blu-point
+#   LOG_DIR=/var/log/ps5-blu-point
+# then: systemctl daemon-reload && systemctl enable --now blu-autoload
+#
+# StateDirectory=/LogsDirectory= are the standard systemd FHS mechanisms:
+# the directories are created, owned and preserved across upgrades
+# (use the DirectoryMode= variant if you need a different mode).
+#
+# Note: Restart=on-failure means a configuration error (exit code 2) does
+# NOT loop forever - the service goes to "failed" and waits for you to fix
+# /etc/ps5-blu-point.env. Transient failures (exit 1) are retried after
+# RestartSec= (override with RETRY_DELAY if you want a different delay).
+
 [Unit]
 Description=PS5 blu-point DHCPv6 boot exploit + autoloader (pldmgr)
 After=network-online.target
@@ -12,10 +36,17 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /home/heel/ps5/blu_autoload.py --iface ens18 --target-ip 10.0.0.101 --firmware 13.00 --loop
-Restart=always
+EnvironmentFile=-/etc/ps5-blu-point.env
+ExecStart=/usr/bin/python3 /opt/ps5-blu-point-autoloader/blu_autoload.py
+Restart=on-failure
 RestartSec=5
-WorkingDirectory=/home/heel/ps5
+# Standard FHS locations, managed by systemd (created at unit start):
+StateDirectory=ps5-blu-point
+LogsDirectory=ps5-blu-point
+# The daemon resolves DATA_DIR=/var/lib/ps5-blu-point and
+# LOG_DIR=/var/log/ps5-blu-point from these (see blu_autoload.py defaults).
+# If you move the code elsewhere, adjust ExecStart (or drop a copy in
+# /opt/ps5-blu-point-autoloader/).
 
 [Install]
 WantedBy=multi-user.target
