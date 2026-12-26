@@ -77,13 +77,18 @@ Notes:
 
 ## Firmware support
 
-**Verified only on firmware 13.00.** All offsets (`libSceNet`,
-`libSceLibcInternal`, `libkernel`) were taken from live 13.00 memory dumps
-in `firmware/`. Other firmwares need their own offset sets — open a
+Offset tables for `libSceNet`, `libSceLibcInternal`, `libkernel` and the
+kernel are already in `ps5-blu-point/offsets.py` for **2.00–13.60**
+(`SCENET` additionally covers 14.00; `LC_GADGETS` / `LK_WRAPPERS` /
+`KERNEL` stop at 13.60). Switch firmware with the `--firmware` flag
+(`docker-entrypoint.sh` passes it to `blu_autoload.py` → `exploit.py`);
+no code change needed for a listed version.
+
+**End-to-end verified in this setup: 13.00 only** (9/10 cold boots,
+`firmware/` dumps). Other versions are table-complete from blu-point
+but not yet boot-tested here — open a
 [firmware support issue](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/new?template=firmware-support.yml)
-with your dump info if you want one added; see `offsets.py` for the table
-format. The code structure (GOT leak → TCP pivot → KASLR leak → Relapse)
-is firmware-agnostic once the offsets match.
+if one fails or works, so the table gets a verified checkmark.
 
 ## Debugging notes
 
