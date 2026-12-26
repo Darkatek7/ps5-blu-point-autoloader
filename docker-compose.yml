@@ -14,6 +14,7 @@ services:
       PS5_MAC: "${PS5_MAC:-}"
       PAYLOAD: "${PAYLOAD:-relapse}"
       RETRY_DELAY: "${RETRY_DELAY:-2}"
+      PAYLOAD_DELAY: "${PAYLOAD_DELAY:-15}"
       ELFLDR_PORT: "${ELFLDR_PORT:-9021}"
     volumes:
       # Read-only bind mount so exploit changes apply without rebuilding.

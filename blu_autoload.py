@@ -79,6 +79,7 @@ DEFAULT_FIRMWARE = "13.00"
 DEFAULT_IFACE = "eth0"
 DEFAULT_TARGET_IP = "10.77.0.2"
 DEFAULT_RETRY_DELAY = 2.0
+DEFAULT_PAYLOAD_DELAY = 15.0
 
 EXIT_OK, EXIT_TRANSIENT, EXIT_CONFIG = 0, 1, 2
 
@@ -101,7 +102,10 @@ def mac_to_link_local(mac):
     except ValueError:
         return None
     b0 = b[0] ^ 0x02
-    return f"fe80::{b0:02x}{b[1]:02x}:{b[2]:02x}ff:fe{b[3]:02x}:{b[4]:02x}{b[5]:02x}"
+    # Canonical form (RFC 5952) so string comparison with inet_ntop works
+    # even when the first hextet has a leading zero (e.g. fe80::2e4:...).
+    return str(ipaddress.IPv6Address(
+        f"fe80::{b0:02x}{b[1]:02x}:{b[2]:02x}ff:fe{b[3]:02x}:{b[4]:02x}{b[5]:02x}"))
 
 
 def interface_names():
@@ -138,6 +142,8 @@ def validate_config(args):
         print(f"[*] PS5 link-local: {derived} (derived from PS5_MAC {args.ps5_mac})")
     if args.retry_delay < 0:
         return "RETRY_DELAY / --retry-delay must be >= 0"
+    if args.payload_delay < 0:
+        return "PAYLOAD_DELAY / --payload-delay must be >= 0"
     return None
 
 
@@ -302,6 +308,11 @@ def do_cycle(args, steps):
         return False
     print("[+] elfldr is accepting connections")
 
+    if args.payload_delay:
+        print(f"[*] Waiting {args.payload_delay:g}s before payload handoff "
+              "(kernel memory settle)")
+        time.sleep(args.payload_delay)
+
     # 3a) autoloader mode (default): push ONE file; the PS5 does the rest
     if not args.use_config:
         if not os.path.isfile(args.autoloader):
@@ -380,6 +391,10 @@ def main():
     ap.add_argument("--retry-delay", type=float,
                     default=float(env("RETRY_DELAY", DEFAULT_RETRY_DELAY)),
                     help="seconds between whole-cycle retries with --loop [env: RETRY_DELAY]")
+    ap.add_argument("--payload-delay", type=float,
+                    default=float(env("PAYLOAD_DELAY", DEFAULT_PAYLOAD_DELAY)),
+                    help="seconds to wait after elfldr comes up before pushing payloads "
+                         "[env: PAYLOAD_DELAY]")
     ap.add_argument("--autoloader",
                     default=env("AUTOLOADER", os.path.join(script_dir, "autoloader.elf")),
                     help="itsPLK unified-autoloader .elf pushed after the exploit (default mode) "

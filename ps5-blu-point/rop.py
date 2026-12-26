@@ -66,7 +66,7 @@ def set_firmware(fw):
     N_PLT_PTHREAD_CREATE = _sn['plt_pthread_create']
     N_PLT_PTHREAD_JOIN   = _sn['plt_pthread_join']
     N_PLT_MUTEX_UNLOCK   = _sn['plt_pthread_mutex_unlock']
-    N_OFF_CONN_FD    = _sn['buf_recv'] + 0x1000
+    N_OFF_CONN_FD    = 0x85000
     N_OFF_TMR6       = _sn['timer_mgr']
     N_OFF_TMR6_HEAD  = _sn['timer_mgr'] + 8
     N_BUF_RECV       = _sn['buf_recv']

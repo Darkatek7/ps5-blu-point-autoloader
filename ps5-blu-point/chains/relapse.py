@@ -114,7 +114,7 @@ class RelapseOrchestrator(RelapseStageMixin):
 
         buf_off = rop.N_BUF_RECV
         self.BUF = N + buf_off
-        self.CONN_FD_LOC = self.BUF + 0x1000
+        self.CONN_FD_LOC = self.N + rop.N_OFF_CONN_FD
         self.SCRATCH = self.BUF + 0x2000
         self.CHAIN_A = N + buf_off + 0x7E90
         self.CHAIN_B = N + buf_off + 0x41E90

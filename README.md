@@ -75,6 +75,7 @@ After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive.
 | `PS5_MAC` | empty | Optional PS5 MAC address; derives the link-local via EUI-64 if `PS5_LL` is empty |
 | `PAYLOAD` | `relapse` | Exploit payload name |
 | `RETRY_DELAY` | `2` | Seconds between failed whole-cycle retries |
+| `PAYLOAD_DELAY` | `15` | Seconds to wait after elfldr comes up before pushing payloads (kernel memory settle on 4.51) |
 | `ELFLDR_PORT` | `9021` | Payload port served by elfldr after the exploit |
 
 Invalid configuration (bad `IFACE`/`TARGET_IP`/`FIRMWARE`, invalid `PS5_MAC`, missing autoloader/payload files) exits with code **2** and a clear message instead of retrying forever. For manual runs, the same variables are read by `blu_autoload.py`; CLI flags override environment values. The legacy aliases `PS5_FIRMWARE` and `ELFDR_PORT` are also accepted.
