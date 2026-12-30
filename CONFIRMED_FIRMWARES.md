@@ -2,7 +2,7 @@
 
 Which PS5 firmwares have actually been run on real hardware with this autoloader, based on community reports on X, GitHub issues and merged PRs. Offset tables existing for a firmware only means the chain builds offline, not that anyone has booted it on a console.
 
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 ## Status
 
@@ -13,6 +13,7 @@ Last updated: 2026-12-28
 | 8.00 | ✅ Hardware-verified | panik303, @DwayneDiblee | [Issue #9](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/9), [X reply](https://x.com/DwayneDiblee/status/2137475820322988537), [follow-up](https://x.com/DwayneDiblee/status/2137536053217030308) |
 | 9.00 | ✅ Hardware-verified | @RayoX63 (PS5 FAT) | [X reply](https://x.com/RayoX63/status/2137646609210995164) |
 | 9.40 | ✅ Hardware-verified | @venom1000 | [X reply](https://x.com/venom1000/status/2137073042589356470), [video](https://x.com/venom1000/status/2137073421918089671) |
+| 10.01 | ✅ Hardware-verified | mwilky (PS5 Pro) | [Issue #13](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/13) |
 | 11.20 | ✅ Hardware-verified | @Eneramo_Dabeba | [X reply](https://x.com/Eneramo_Dabeba/status/2137199136470700328) |
 | 13.00 | ✅ Hardware-verified | Darkatek7 (author) | [Release post](https://x.com/Darkatek71/status/2136912660344238587) |
 | 13.40 | ✅ Hardware-verified (reported) | @Cloudiny7 | [X reply](https://x.com/Cloudiny7/status/2137316224459555022), [quote post](https://x.com/Cloudiny7/status/2137065602405773693) |
@@ -29,6 +30,7 @@ Last updated: 2026-12-28
 - **8.00**: two separate reports on 2026-12-28. panik303 opened [issue #9](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/9) with the result "Works end-to-end (jailbreak + autoloader)" and confirmed the firmware in Settings > System > System Information. They also noticed the autoload being reported as complete before it actually was: the 10 second delay after kstuff-ng looked like completion, but the rest of the payloads still ran. @DwayneDiblee wrote ["ok dude thats working fine here on 8.0.0 will submit a log!"](https://x.com/DwayneDiblee/status/2137475820322988537), then later ["rebooted 10 times from cold 10 successful jailbreaks"](https://x.com/DwayneDiblee/status/2137536053217030308). That follow-up doesn't repeat the firmware, but it comes after the 8.0.0 report. No log has been posted yet.
 - **9.00**: @RayoX63 wrote ["It worked perfectly for me (5/5) on PS5 FAT 9.0 with Luckfox Pico Max in approximately 20 seconds on each boot."](https://x.com/RayoX63/status/2137646609210995164) They wrote "9.0", which is taken here as 9.00.
 - **9.40**: @venom1000 said it "works on both" of their consoles (9.40 and 13.60), "as a first step it works on 9.40 with unactivated disc drive". The attached video shows a run with `--firmware 9.40`. They also noted that adding ps5-ddd-bypass disrupted things.
+- **10.01**: mwilky opened [issue #13](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/13) with the result "Works end-to-end (jailbreak + autoloader)" and confirmed the firmware in Settings > System > System Information. Tested on a PS5 Pro (CFI-7021 B01Y) from a Debian 12 Proxmox LXC (bridged on vmbr0), running `webui.py` and `blu_autoload.py --loop` directly without Docker, with router IPv6 LAN / RADVD disabled. The full chain (ASLR bypass, GOT leak, TCP pivot, KASLR leak, Relapse, elfldr) completed reliably in about 19s on cold boot. With `PAYLOAD_DELAY=0`, kstuff-ng failed to initialize in time and shadowmountplus / ps5-fg-ng reported "kstuff not found"; setting `PAYLOAD_DELAY=15` in `.env` fixed that. They also pushed `pldmgr_v0.6.7.elf` directly via `AUTOLOADER`, which opened Payload Manager and ran `/data/pldmgr/autoload.txt` cleanly.
 - **11.20**: @Eneramo_Dabeba wrote "work fine on 11.20". The same reply mentions a game showing "update now or later" on launch, which is a separate payload/HEN thing, not the chain itself.
 - **13.00**: verified end-to-end by the author on real hardware (release).
 - **13.40**: @Cloudiny7 replied "Confirm it's working perfect!" with a container log screenshot whose header reads `Firmware 13.40 | payload: relapse`. The visible part of the screenshot shows the start of the run (ASLR attempts with ignored Solicits from other devices), not the final success lines.
