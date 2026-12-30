@@ -3,7 +3,7 @@ FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
-COPY blu_autoload.py autoload.txt autoloader.elf webui.py ./
+COPY blu_autoload.py autoload.txt autoloader.elf webui.py wait_gate.py ./
 COPY webui/ ./webui/
 COPY scripts/collect_logs.py ./scripts/collect_logs.py
 COPY ps5-blu-point/ ./ps5-blu-point/
