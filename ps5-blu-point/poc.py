@@ -307,7 +307,6 @@ def create_socket():
     if IS_WINDOWS:
         ll_addr = get_interface_ipv6()
         if ll_addr:
-            # Strip %<zone> suffix — Python's bind takes scope as the 4th tuple element
             bare_addr = ll_addr.split('%')[0] if '%' in ll_addr else ll_addr
             vprint(f'  [SOCK] Binding [{bare_addr}]:{DHCP6_SERVER_PORT} '
                    f'scopeid={_scopeid}')
@@ -331,6 +330,53 @@ def create_socket():
         print(f'  [!] Warning: multicast join failed: {e}')
 
     return s, _scopeid
+
+
+_raw_recv_sock = None
+
+def create_raw_receiver():
+    """Create an AF_PACKET raw socket to receive DHCPv6 packets.
+
+    On Linux, host firewalls (UFW/ip6tables) silently drop multicast UDP
+    to port 547 before it reaches a SOCK_DGRAM socket. AF_PACKET captures
+    at Layer 2, bypassing the firewall entirely.
+    """
+    global _raw_recv_sock
+    if IS_WINDOWS or _ifname is None:
+        return None
+    try:
+        ETH_P_IPV6 = 0x86DD
+        rs = socket.socket(socket.AF_PACKET, socket.SOCK_RAW,
+                           socket.htons(ETH_P_IPV6))
+        rs.bind((_ifname, ETH_P_IPV6))
+        _raw_recv_sock = rs
+        vprint(f'  [SOCK] Raw AF_PACKET receiver on {_ifname} (bypasses firewall)')
+        return rs
+    except (OSError, PermissionError) as e:
+        vprint(f'  [SOCK] AF_PACKET unavailable ({e}), using UDP only')
+        return None
+
+
+def _parse_raw_dhcp6(frame):
+    """Extract DHCPv6 payload and source IPv6 from a raw Ethernet frame.
+
+    Returns (data, src_ipv6) or (None, None) if not a DHCPv6 packet to port 547.
+    """
+    if len(frame) < 62:
+        return None, None
+    ethertype = struct.unpack('>H', frame[12:14])[0]
+    if ethertype != 0x86DD:
+        return None, None
+    next_hdr = frame[20]
+    if next_hdr != 17:
+        return None, None
+    src_ip = socket.inet_ntop(socket.AF_INET6, frame[22:38])
+    _sp, dp = struct.unpack('>HH', frame[54:58])
+    if dp != DHCP6_SERVER_PORT:
+        return None, None
+    udp_len = struct.unpack('>H', frame[58:60])[0]
+    data = frame[62:54 + udp_len]
+    return data, src_ip
 
 
 _ra_count = 0
@@ -412,14 +458,19 @@ def wait_msg(sock, types, timeout=30, ra_interval=0):
 
     If ra_interval > 0, re-send Router Advertisements every ra_interval
     seconds while waiting (keeps the PS5 trying DHCPv6).
+
+    On Linux, uses an AF_PACKET raw socket (if available) to bypass
+    host firewalls that drop multicast UDP to port 547.
     """
     deadline = time.time() + timeout
     next_ra = (time.time() + ra_interval) if ra_interval > 0 else None
     type_names = ', '.join(MSG_NAMES.get(t, str(t)) for t in types)
+    use_raw = _raw_recv_sock is not None
     vprint(f'  [WAIT] Listening for {type_names} (timeout={timeout}s'
-           f'{f", RA every {ra_interval}s" if ra_interval else ""})')
+           f'{f", RA every {ra_interval}s" if ra_interval else ""}'
+           f'{", raw" if use_raw else ""})')
+    listen_socks = [_raw_recv_sock] if use_raw else [sock]
     while time.time() < deadline:
-        # Periodic RA resend
         if next_ra and time.time() >= next_ra:
             vprint(f'  [WAIT] No {type_names} yet — re-sending RA')
             send_ra()
@@ -434,16 +485,32 @@ def wait_msg(sock, types, timeout=30, ra_interval=0):
                 continue
             except OSError:
                 continue
+            src = addr[0] if isinstance(addr, tuple) else addr
         else:
-            ready, _, _ = select.select([sock], [], [], min(rem, 1.0))
+            ready, _, _ = select.select(listen_socks, [], [], min(rem, 1.0))
             if not ready:
                 continue
-            try:
-                data, _, _, addr = sock.recvmsg(4096, 1024)
-            except OSError:
+            data = None
+            src = None
+            for rs in ready:
+                if use_raw and rs is _raw_recv_sock:
+                    try:
+                        frame = _raw_recv_sock.recv(65535)
+                    except OSError:
+                        continue
+                    data, src = _parse_raw_dhcp6(frame)
+                    if data is not None:
+                        break
+                else:
+                    try:
+                        data, _, _, addr = sock.recvmsg(4096, 1024)
+                        src = addr[0] if isinstance(addr, tuple) else addr
+                        break
+                    except OSError:
+                        continue
+            if data is None:
                 continue
 
-        src = addr[0] if isinstance(addr, tuple) else addr
         mt, txid, opts = parse_dhcp6(data)
         name = MSG_NAMES.get(mt, f'type={mt}')
         txid_hex = txid.hex() if txid else '???'

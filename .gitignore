@@ -47,6 +47,18 @@ Thumbs.db
 .env.*
 !.env.example
 *.local
+
+# Go rewrite artifacts (kept on separate branch)
+go.mod
+go.sum
+internal/
+cmd/
+Dockerfile.go*
+autoloader
+
+# Superpowers / planning
+.superpowers/
+docs/superpowers/
 secrets/
 
 # Optional Web UI persisted config (local runs)

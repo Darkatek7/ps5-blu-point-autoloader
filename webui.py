@@ -305,6 +305,136 @@ def validate_config(cfg: dict, *, require_iface_exists: bool = True) -> list[str
     return errors
 
 
+DNS_CONFIG_PATH = os.environ.get("DNS_CONFIG_PATH", "/dns/dnsmasq.conf")
+DNS_CONTAINER = os.environ.get("DNS_CONTAINER", "ps5-dns")
+
+
+def _dns_reload():
+    """Signal dnsmasq to reload its config via Docker API socket."""
+    import http.client
+    try:
+        conn = http.client.HTTPConnection("localhost")
+        conn.sock = __import__("socket").socket(__import__("socket").AF_UNIX, __import__("socket").SOCK_STREAM)
+        conn.sock.connect("/var/run/docker.sock")
+        conn.request("POST", f"/containers/{DNS_CONTAINER}/kill?signal=HUP")
+        resp = conn.getresponse()
+        resp.read()
+        conn.close()
+    except Exception:
+        pass
+
+
+def _dns_read():
+    try:
+        raw = open(DNS_CONFIG_PATH).read()
+    except FileNotFoundError:
+        raw = ""
+    upstreams, blocked, exceptions, redirects = [], [], [], []
+    descs = {}
+    seen_blocked = set()
+    seen_redirect = set()
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        desc = ""
+        if " # " in line:
+            line, desc = line.split(" # ", 1)
+            line = line.strip()
+        if line.startswith("server=/"):
+            parts = line.split("/")
+            if len(parts) >= 2:
+                exceptions.append(parts[1])
+                if desc:
+                    descs[parts[1]] = desc
+        elif line.startswith("server="):
+            upstreams.append(line.split("=", 1)[1])
+        elif line.startswith("address=/"):
+            parts = line.split("/")
+            if len(parts) >= 3:
+                domain = parts[1]
+                ip = parts[2]
+                if ip in ("0.0.0.0", "::"):
+                    if domain not in seen_blocked:
+                        seen_blocked.add(domain)
+                        blocked.append(domain)
+                        if desc:
+                            descs[domain] = desc
+                else:
+                    if domain not in seen_redirect:
+                        seen_redirect.add(domain)
+                        redirects.append({"domain": domain, "ip": ip})
+                        if desc:
+                            descs[domain] = desc
+    return {
+        "structured": {"upstreams": upstreams, "blocked": blocked, "exceptions": exceptions, "redirects": redirects},
+        "descriptions": descs,
+        "raw": raw,
+    }
+
+
+def _dns_write(payload):
+    mode = payload.get("mode", "structured")
+    if mode == "raw":
+        raw = payload.get("raw", "")
+        tmp = DNS_CONFIG_PATH + ".tmp"
+        with open(tmp, "w") as f:
+            f.write(raw)
+        os.rename(tmp, DNS_CONFIG_PATH)
+        _dns_reload()
+        return {"ok": True}
+
+    cfg = payload.get("structured", {})
+    upstreams = cfg.get("upstreams", ["1.1.1.1", "8.8.8.8"])
+    blocked = cfg.get("blocked", [])
+    exceptions = cfg.get("exceptions", [])
+    redirects = cfg.get("redirects", [])
+
+    lines = ["# PS5 DNS blocking rules (replaces nanoDNS)", "port=53", "no-resolv", "no-daemon", "log-facility=-", ""]
+    for u in upstreams:
+        lines.append(f"server={u}")
+    descs = payload.get("descriptions", {})
+    lines.append("")
+    lines.append("# Blocked domains")
+    for d in blocked:
+        if isinstance(d, dict):
+            d = d.get("domain", d)
+        desc = descs.get(d, "")
+        comment = f" # {desc}" if desc else ""
+        lines.append(f"address=/{d}/0.0.0.0{comment}")
+        lines.append(f"address=/{d}/::")
+    if redirects:
+        lines.append("")
+        lines.append("# Redirects (domain → custom IP)")
+        for r in redirects:
+            if isinstance(r, dict):
+                domain = r.get("domain", "")
+                ip = r.get("ip", "127.0.0.1")
+            else:
+                domain, ip = r, "127.0.0.1"
+            desc = descs.get(domain, "")
+            comment = f" # {desc}" if desc else ""
+            lines.append(f"address=/{domain}/{ip}{comment}")
+    lines.append("")
+    lines.append("# Exceptions (forwarded normally)")
+    upstream = upstreams[0] if upstreams else "1.1.1.1"
+    for e in exceptions:
+        if isinstance(e, dict):
+            e = e.get("domain", e)
+        desc = descs.get(e, "")
+        comment = f" # {desc}" if desc else ""
+        lines.append(f"server=/{e}/{upstream}{comment}")
+    lines.append("")
+    lines.append("cache-size=1000")
+
+    tmp = DNS_CONFIG_PATH + ".tmp"
+    with open(tmp, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    os.rename(tmp, DNS_CONFIG_PATH)
+    _dns_reload()
+    return {"ok": True}
+
+
 class RingLog:
     def __init__(self, maxlen: int = LOG_RING_SIZE):
         self.maxlen = maxlen
@@ -798,6 +928,9 @@ class WebUIApp:
                 if path == "/api/logs/stream":
                     self._sse_logs()
                     return
+                if path == "/api/dns/config":
+                    self._json(200, _dns_read())
+                    return
                 if path.startswith("/api/"):
                     self._json(404, {"error": "not found"})
                     return
@@ -863,6 +996,10 @@ class WebUIApp:
                 if path == "/api/logs/clear":
                     app.logs.clear()
                     self._json(200, {"ok": True})
+                    return
+                if path == "/api/dns/config":
+                    result = _dns_write(payload)
+                    self._json(200, result)
                     return
                 if path == "/api/diagnostics":
                     try:

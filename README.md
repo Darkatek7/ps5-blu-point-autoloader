@@ -2,7 +2,15 @@
 
 Boot-to-jailbreak autoloader for PlayStation 5 using the **DHCPv6 blu-point pre-auth RCE → Relapse → elfldr** chain. No Y2JB, no Store tile, no manual "Test Internet Connection".
 
-A Docker container waits for the PS5's DHCPv6 Solicit, runs the full exploit chain (ASLR bypass → GOT leak → TCP pivot → KASLR leak → Relapse kernel exploit → elfldr), and pushes `autoloader.elf`, which loads the payload list from `/data/pldmgr/autoload.txt`.
+A Docker container detects when the PS5 boots, runs the full exploit chain (ASLR bypass → GOT leak → TCP pivot → KASLR leak → Relapse kernel exploit → elfldr), and pushes `autoloader.elf` (payload manager), giving you a jailbroken console from cold boot.
+
+### Additional features
+
+- **AF_PACKET raw socket** — bypasses Linux firewalls that silently drop DHCPv6 Solicits
+- **DNS blocking** — bundled dnsmasq replaces nanoDNS (blocks telemetry, updates, CRL)
+- **Redesigned Web UI** — config editor, DNS rules (blacklist/whitelist/redirects), live logs
+- **PS5 state detection** — offline / online / jailbroken; no wasted exploit attempts
+- **Post-exploit silence** — waits for reboot after exploit, no RAs sent post-success
 
 > **Authorized consoles only.** This is security research / homebrew tooling for hardware you own or are explicitly allowed to test. See [SECURITY.md](SECURITY.md) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -18,13 +26,14 @@ A Docker container waits for the PS5's DHCPv6 Solicit, runs the full exploit cha
 
 - **Static/offline:** all 56 versions pass `python3 ps5-blu-point/tools/verify.py -t chain` (pivot size, KASLR size, GOT target, Relapse bootstrap and stage-chain structure; **392 checks**).
 - **Emulator:** 13.00 passes the Unicorn replay (`6/6`) when the 13.00 firmware dumps are supplied locally.
-- **Real hardware end-to-end:** 13.00 is the verified configuration in this Docker setup. Other versions have complete offset tables and pass offline checks, but are **not yet hardware-verified with this autoloader wrapper**.
+- **Real hardware end-to-end:** 13.00 and 13.60 are verified configurations in this Docker setup. Other versions have complete offset tables and pass offline checks, but are **not yet hardware-verified with this autoloader wrapper**.
 
 ### Hardware-verified firmware reports
 
 | Firmware | Result |
 |---|---|
 | `13.00` | Verified end-to-end (jailbreak + autoloader) with this Docker setup |
+| `13.60` | Verified end-to-end (jailbreak + autoloader) with this fork |
 
 If you test another firmware in `2.00–13.60`, please submit the result with the [firmware-support.yml](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/new?template=firmware-support.yml) issue template and attach a report from `scripts/collect_logs.py`.
 
@@ -35,7 +44,7 @@ Firmware dumps (Sony SPRX binaries) are **not included** in this repository; sup
 - Docker + Compose v2 on Linux with host networking (raw sockets are required; the container runs `privileged: true`)
 - PS5 and Docker host on the **same Layer-2 network segment** (same switch/VLAN or direct Ethernet)
 - DHCPv6 **disabled on your router/UniFi** so the container's rogue DHCPv6 server is the only responder
-- PS5 firmware in the supported range (`2.00–13.60`, tested with `13.00`)
+- PS5 firmware in the supported range (`2.00–13.60`, tested with `13.00` and `13.60`)
 - For the default mode: a pldmgr setup on the PS5 (`/data/pldmgr/autoload.txt`), or use `--use-config` to push ELF files from the host instead
 
 > **No router or hotspot needed.** Any Linux host (Raspberry Pi, mini-PC, NAS, or bridged Linux VM) on the same LAN / Layer-2 segment works, as long as DHCPv6 is disabled on the main router.
@@ -80,7 +89,7 @@ After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive.
 |---|---|---|
 | `IFACE` | `eth0` | Linux interface facing the PS5 |
 | `TARGET_IP` | `10.77.0.2` | PS5 IPv4 address (DHCPv4 or static) |
-| `FIRMWARE` | `13.00` | PS5 firmware version, e.g. `12.70`, `13.20`, `13.60` |
+| `FIRMWARE` | `13.00` | PS5 firmware version, e.g. `12.70`, `13.20`, `13.60` (this fork tested on `13.60`) |
 | `PS5_LL` | empty | Optional PS5 IPv6 link-local address filter (useful on busy LANs) |
 | `PS5_MAC` | empty | Optional PS5 MAC address; derives the link-local via EUI-64 if `PS5_LL` is empty |
 | `PAYLOAD` | `relapse` | Exploit payload name |
@@ -234,6 +243,7 @@ The GitHub Actions workflow runs compile checks, the unit tests and the 56-versi
 | `autoload.txt` | Example host-side payload list for `--use-config` |
 | `scripts/collect_logs.py` | Anonymized diagnostic report collector for bug reports |
 | `ps5-blu-point/` | Core exploit: driver, firmware offsets, ROP chains, KASLR, Relapse stages, tools |
+| `dns/dnsmasq.conf` | DNS blocking rules (replaces nanoDNS) — telemetry, updates, CRL blocked |
 | `ps5-blu-point/offsets.py` | 57 firmware offset sets (56 full kernel-chain versions + 14.00 SCENET-only) |
 | `ps5-blu-point/tools/` | `verify.py` (NID/byte/chain/emulator tiers), `replay_chain.py`, `verify_offsets.py` |
 | `tests/` | Unit tests for firmware tables, log redaction, and the optional Web UI |
@@ -249,5 +259,7 @@ This autoloader wraps and builds on the work of others:
 - **ELF loader / payload delivery:** [ps5-payload-dev/elfldr](https://github.com/ps5-payload-dev/elfldr) (GPL-3.0).
 - **Autoloader projects:** [itsPLK/ps5-unified-autoloader](https://github.com/itsPLK/ps5-unified-autoloader) (source of `autoloader.elf`, GPL-3.0) and [itsPLK/ps5-y2jb-autoloader](https://github.com/itsPLK/ps5-y2jb-autoloader) (autoload/`autoload.txt` workflow and format inspiration, GPL-3.0).
 - **Configuration hardening ideas:** [NotUncleBob](https://github.com/NotUncleBob) (MergeConflict) via [PR #2](https://github.com/Darkatek7/ps5-blu-point-autoloader/pull/2): env-driven defaults, `PS5_MAC` link-local derivation, config-error exit code.
+- **nanoDNS (DNS blocking rules):** [drakmor/nanoDNS](https://github.com/drakmor/nanoDNS) by drakmor — the dnsmasq rules in this fork replicate nanoDNS's blocking behavior.
+- **Upstream autoloader:** [Darkatek7/ps5-blu-point-autoloader](https://github.com/Darkatek7/ps5-blu-point-autoloader) by Darkatek7.
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for provenance, third-party components and their licenses. No warranty is provided and use is at your own risk. This repository does not redistribute Sony firmware binaries.

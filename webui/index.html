@@ -9,117 +9,210 @@
 </head>
 <body>
   <header class="top">
-    <div>
-      <h1>PS5 blu-point autoloader</h1>
-      <p class="muted">Optional LAN control panel for the Docker daemon</p>
-    </div>
-    <div class="status-wrap">
+    <h1>PS5 blu-point autoloader</h1>
+    <div class="status-wrap" role="status">
       <span id="status-badge" class="badge stopped">stopped</span>
       <span id="status-detail" class="muted"></span>
     </div>
+    <div class="actions">
+      <button type="button" id="btn-start" class="primary">Start</button>
+      <button type="button" id="btn-stop">Stop</button>
+      <button type="button" id="btn-restart">Restart</button>
+    </div>
   </header>
 
-  <p class="security">
-    This Web UI has no authentication. Keep it on a trusted LAN and do not expose port 9055 to the internet.
-  </p>
-
   <main class="layout">
-    <section class="panel">
-      <h2>Configuration</h2>
-      <form id="config-form" autocomplete="off">
-        <label>
-          Interface (IFACE)
-          <select id="iface" name="IFACE"></select>
-        </label>
-        <label>
-          PS5 IPv4 (TARGET_IP)
-          <input id="target-ip" name="TARGET_IP" required>
-        </label>
-        <label>
-          Firmware (FIRMWARE)
-          <select id="firmware" name="FIRMWARE"></select>
-        </label>
-        <label>
-          Payload (PAYLOAD)
-          <input id="payload" name="PAYLOAD" value="relapse">
-        </label>
-        <label>
-          PS5 MAC (PS5_MAC)
-          <input id="ps5-mac" name="PS5_MAC" placeholder="aa:bb:cc:dd:ee:ff">
-        </label>
-        <p id="ll-preview" class="preview muted">Link-local preview: —</p>
-        <label>
-          PS5 link-local override (PS5_LL)
-          <input id="ps5-ll" name="PS5_LL" placeholder="optional, overrides MAC derivation">
-        </label>
-        <div class="grid-2">
-          <label>
-            Retry delay s (RETRY_DELAY)
-            <input id="retry-delay" name="RETRY_DELAY" inputmode="decimal">
-          </label>
-          <label>
-            elfldr port (ELFLDR_PORT)
-            <input id="elfldr-port" name="ELFLDR_PORT" inputmode="numeric">
-          </label>
-          <label>
-            KASLR settle µs (KASLR_SETTLE_US)
-            <input id="kaslr-settle" name="KASLR_SETTLE_US" inputmode="numeric">
-          </label>
-          <label>
-            Payload delay s (PAYLOAD_DELAY)
-            <input id="payload-delay" name="PAYLOAD_DELAY" inputmode="decimal">
-          </label>
+    <section class="settings" aria-label="Settings">
+      <div class="tabs" role="tablist" aria-label="Settings">
+        <button type="button" role="tab" id="tab-config" aria-controls="pane-config" aria-selected="true">Config</button>
+        <button type="button" role="tab" id="tab-dns" aria-controls="pane-dns" aria-selected="false" tabindex="-1">DNS rules <span id="dns-tab-note" class="tab-note" hidden>unsaved</span></button>
+      </div>
+
+      <div id="pane-config" class="pane" role="tabpanel" aria-labelledby="tab-config">
+        <!-- Element IDs and field names in this form are the contract with app.js. -->
+        <form id="config-form" autocomplete="off">
+          <div class="pane-body">
+            <fieldset>
+              <legend>Device</legend>
+              <label class="row">
+                <span class="name">IPv4 address <code>TARGET_IP</code></span>
+                <input id="target-ip" name="TARGET_IP" placeholder="192.168.1.50" spellcheck="false" required>
+              </label>
+              <label class="row">
+                <span class="name">Firmware <code>FIRMWARE</code></span>
+                <select id="firmware" name="FIRMWARE"></select>
+              </label>
+              <label class="row">
+                <span class="name">MAC address <code>PS5_MAC</code></span>
+                <input id="ps5-mac" name="PS5_MAC" placeholder="aa:bb:cc:dd:ee:ff" spellcheck="false">
+              </label>
+              <label class="row">
+                <span class="name">Link-local address <code>PS5_LL</code></span>
+                <input id="ps5-ll" name="PS5_LL" placeholder="From MAC address" spellcheck="false" aria-describedby="ll-preview">
+              </label>
+              <p id="ll-preview" class="preview muted">Link-local preview: —</p>
+            </fieldset>
+
+            <fieldset>
+              <legend>Service</legend>
+              <label class="row">
+                <span class="name">Network interface <code>IFACE</code></span>
+                <select id="iface" name="IFACE"></select>
+              </label>
+              <label class="row">
+                <span class="name">Service port <code>ELFLDR_PORT</code></span>
+                <input id="elfldr-port" name="ELFLDR_PORT" inputmode="numeric" placeholder="9021">
+              </label>
+              <label class="row">
+                <span class="name">Payload <code>PAYLOAD</code></span>
+                <input id="payload" name="PAYLOAD" value="relapse" spellcheck="false">
+              </label>
+              <label class="row">
+                <span class="name">Start on boot <code>AUTO_START</code></span>
+                <input id="auto-start" name="AUTO_START" type="checkbox" class="switch">
+              </label>
+            </fieldset>
+
+            <details>
+              <summary>Timing</summary>
+              <label class="row">
+                <span class="name">Retry delay <code>RETRY_DELAY</code></span>
+                <span class="with-unit"><input id="retry-delay" name="RETRY_DELAY" inputmode="decimal"><span>seconds</span></span>
+              </label>
+              <label class="row">
+                <span class="name">Payload delay <code>PAYLOAD_DELAY</code></span>
+                <span class="with-unit"><input id="payload-delay" name="PAYLOAD_DELAY" inputmode="decimal"><span>seconds</span></span>
+              </label>
+              <label class="row">
+                <span class="name">KASLR settle <code>KASLR_SETTLE_US</code></span>
+                <span class="with-unit"><input id="kaslr-settle" name="KASLR_SETTLE_US" inputmode="numeric"><span>µs</span></span>
+              </label>
+            </details>
+          </div>
+
+          <div class="pane-foot">
+            <p id="form-errors" class="errors" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" id="btn-save-restart" class="primary">Save &amp; restart</button>
+              <button type="button" id="btn-save">Save</button>
+              <button type="button" id="btn-dry-run" class="quiet push">Dry run</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div id="pane-dns" class="pane" role="tabpanel" aria-labelledby="tab-dns" hidden>
+        <div class="pane-body">
+          <div class="segmented" role="group" aria-label="DNS editor">
+            <button type="button" id="dns-view-rules" aria-pressed="true">Rules</button>
+            <button type="button" id="dns-view-raw" aria-pressed="false">Raw config</button>
+          </div>
+
+          <p id="dns-load" class="load-note" role="status">Loading DNS rules…</p>
+          <button type="button" id="dns-retry" hidden>Try again</button>
+
+          <div id="dns-rules" hidden>
+            <input type="search" id="dns-filter" placeholder="Find a domain" aria-label="Find a domain" spellcheck="false" hidden>
+
+            <section class="rules" data-list="blocked" aria-labelledby="h-blocked">
+              <h2 id="h-blocked">Blocked domains <span class="count"></span></h2>
+              <p class="muted">Resolve to 0.0.0.0, including every subdomain.</p>
+              <form class="add">
+                <input aria-label="Domain to block" placeholder="telemetry.example.net" autocapitalize="none" autocomplete="off" spellcheck="false">
+                <button>Block</button>
+              </form>
+              <p class="add-note" role="status" hidden></p>
+              <ul></ul>
+            </section>
+
+            <section class="rules" data-list="exceptions" aria-labelledby="h-exceptions">
+              <h2 id="h-exceptions">Allowed exceptions <span class="count"></span></h2>
+              <p class="muted">Resolve normally even when a parent domain is blocked.</p>
+              <form class="add">
+                <input aria-label="Domain to allow" placeholder="api.example.net" autocapitalize="none" autocomplete="off" spellcheck="false">
+                <button>Allow</button>
+              </form>
+              <p class="add-note" role="status" hidden></p>
+              <ul></ul>
+            </section>
+
+            <section class="rules" data-list="redirects" aria-labelledby="h-redirects">
+              <h2 id="h-redirects">Redirects <span class="count"></span></h2>
+              <p class="muted">Resolve to a custom IP instead of blocking. Used for local services (e.g. game bridge).</p>
+              <form class="add add-redirect">
+                <input aria-label="Domain to redirect" placeholder="gs2.ww.prod.dl.playstation.net" autocapitalize="none" autocomplete="off" spellcheck="false" style="flex:2">
+                <input aria-label="Target IP" placeholder="127.0.0.1" autocomplete="off" spellcheck="false" style="flex:1" class="redirect-ip">
+                <button>Redirect</button>
+              </form>
+              <p class="add-note" role="status" hidden></p>
+              <ul></ul>
+            </section>
+
+            <section class="rules" data-list="upstreams" aria-labelledby="h-upstreams">
+              <h2 id="h-upstreams">Upstream servers <span class="count"></span></h2>
+              <p class="muted">Answer every query that isn’t blocked.</p>
+              <form class="add add-upstream">
+                <select id="dns-preset" aria-label="Fill in a known DNS provider"><option value="">Provider…</option></select>
+                <input aria-label="DNS server IP address" placeholder="IP address" autocomplete="off" spellcheck="false">
+                <button>Add</button>
+              </form>
+              <p class="add-note" role="status" hidden></p>
+              <ul></ul>
+            </section>
+          </div>
+
+          <div id="dns-raw" hidden>
+            <label for="dns-raw-text">dnsmasq.conf</label>
+            <textarea id="dns-raw-text" spellcheck="false" autocapitalize="none" wrap="off"></textarea>
+          </div>
         </div>
-        <label class="check">
-          <input id="auto-start" name="AUTO_START" type="checkbox">
-          Auto-start daemon on container boot (AUTO_START)
-        </label>
-        <p id="form-errors" class="errors" hidden></p>
-        <div class="actions">
-          <button type="button" id="btn-save">Save</button>
-          <button type="button" id="btn-start" class="primary">Start</button>
-          <button type="button" id="btn-stop">Stop</button>
-          <button type="button" id="btn-restart">Restart</button>
-          <button type="button" id="btn-save-restart" class="primary">Save &amp; Restart</button>
-          <button type="button" id="btn-dry-run">Dry-run</button>
-          <button type="button" id="btn-diag">Diagnostic report</button>
+
+        <div class="pane-foot" id="dns-foot" hidden>
+          <p id="dns-message" class="foot-note" role="status"></p>
+          <div class="actions">
+            <button type="button" id="dns-save" class="primary" disabled>Save DNS rules</button>
+            <button type="button" id="dns-discard" class="quiet" hidden>Discard changes</button>
+          </div>
         </div>
-      </form>
+      </div>
     </section>
 
-    <section class="panel logs-panel">
+    <section class="logs-panel" aria-labelledby="logs-title">
       <div class="logs-head">
-        <h2>Live logs</h2>
-        <div class="actions compact">
-          <label class="check inline">
+        <h2 id="logs-title">Live logs</h2>
+        <div class="actions">
+          <label class="check">
             <input id="auto-scroll" type="checkbox" checked>
             Auto-scroll
           </label>
           <button type="button" id="btn-clear-logs">Clear</button>
+          <button type="button" id="btn-diag">Diagnostic report</button>
         </div>
       </div>
-      <pre id="log-view" class="logs" aria-live="polite"></pre>
+      <pre id="log-view" class="logs" aria-live="polite" tabindex="0" aria-labelledby="logs-title"></pre>
     </section>
   </main>
 
-  <dialog id="diag-dialog">
+  <p class="security">This page has no login. Keep it on a trusted LAN and do not expose port 9055 to the internet.</p>
+
+  <dialog id="diag-dialog" aria-label="Anonymized diagnostic report">
     <form method="dialog" class="diag-box">
       <div class="logs-head">
         <h2>Anonymized diagnostic report</h2>
-        <div class="actions compact">
-          <button type="button" id="btn-copy-diag">Copy</button>
+        <div class="actions">
+          <button type="button" id="btn-copy-diag" class="primary">Copy</button>
           <button value="close">Close</button>
         </div>
       </div>
       <p class="muted">IPs, MACs and obvious secrets are replaced with placeholders. Review before posting publicly.</p>
-      <textarea id="diag-text" readonly></textarea>
+      <textarea id="diag-text" aria-label="Report text" readonly></textarea>
     </form>
   </dialog>
 
-  <dialog id="dry-dialog">
+  <dialog id="dry-dialog" aria-label="Dry-run output">
     <form method="dialog" class="diag-box">
       <div class="logs-head">
-        <h2>Dry-run output</h2>
+        <h2>Dry run output</h2>
         <button value="close">Close</button>
       </div>
       <pre id="dry-text" class="logs"></pre>
@@ -127,5 +220,7 @@
   </dialog>
 
   <script src="/app.js"></script>
+
+  <script src="/dns.js"></script>
 </body>
 </html>

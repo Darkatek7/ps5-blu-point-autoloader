@@ -214,7 +214,7 @@ class HttpApiTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/", timeout=5) as resp:
             html = resp.read().decode("utf-8")
         self.assertIn("PS5 blu-point autoloader", html)
-        self.assertIn("no authentication", html)
+        self.assertIn("no login", html)
         self.assertIn("rel=\"icon\"", html)
         with urllib.request.urlopen(self.base + "/style.css", timeout=5) as resp:
             self.assertIn("--bg", resp.read().decode("utf-8"))

@@ -6,6 +6,9 @@ services:
     network_mode: host
     privileged: true
     restart: unless-stopped
+    depends_on:
+      ps5-dns:
+        condition: service_started
     environment:
       IFACE: "${IFACE:-eth0}"
       TARGET_IP: "${TARGET_IP:-10.77.0.2}"
@@ -24,15 +27,36 @@ services:
       AUTO_START: "${AUTO_START:-}"
       DATA_DIR: "${DATA_DIR:-/data}"
     volumes:
-      # Read-only bind mount so exploit changes apply without rebuilding.
       - ./ps5-blu-point:/app/ps5-blu-point:ro
-      # Persist optional Web UI config across restarts. Unused while WEBUI_ENABLED=0.
+      - ./dns:/dns
       - ps5-autoload-data:/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+  ps5-dns:
+    image: 4km3/dnsmasq:latest
+    container_name: ps5-dns
+    restart: unless-stopped
+    cap_add:
+      - NET_BIND_SERVICE
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${DNS_LISTEN:?Set DNS_LISTEN to your host LAN IP in .env}:53:53/udp"
+    volumes:
+      - ./dns:/etc/dnsmasq:ro
+    command: ["--conf-file=/etc/dnsmasq/dnsmasq.conf"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
 
 volumes:
   ps5-autoload-data:
