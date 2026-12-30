@@ -23,6 +23,10 @@
 set -u
 
 APP_DIR="${APP_DIR:-/app}"
+TARGET_IP="${TARGET_IP:-10.77.0.2}"
+PS5_WEB_PORT="${PS5_WEB_PORT:-8084}"
+GATE_POLL_INTERVAL="${GATE_POLL_INTERVAL:-5}"
+SETTLE_DELAY="${SETTLE_DELAY:-30}"
 
 webui_flag=$(printf '%s' "${WEBUI_ENABLED:-0}" | tr '[:upper:]' '[:lower:]')
 case "$webui_flag" in
@@ -35,13 +39,26 @@ case "$webui_flag" in
 esac
 
 while true; do
-  python3 -u "$APP_DIR/blu_autoload.py" --loop
+  # Wait until: PS5 reachable AND its web UI (post-exploit) is NOT already up.
+  python3 -u "$APP_DIR/wait_gate.py" \
+    --target-ip "$TARGET_IP" \
+    --http-port "$PS5_WEB_PORT" \
+    --poll-interval "$GATE_POLL_INTERVAL"
+
+  python3 -u "$APP_DIR/blu_autoload.py"
   rc=$?
+
   if [ "$rc" -eq 2 ]; then
     echo "[-] Configuration error (exit 2). Fix IFACE / TARGET_IP / FIRMWARE /"
     echo "    PS5_MAC / ELFLDR_PORT / payload files in .env, then run:"
     echo "    docker compose up -d"
     exit 2
   fi
-  sleep 1
+
+  if [ "$rc" -eq 0 ]; then
+    echo "[*] Exploit cycle succeeded — letting the PS5 boot its services ($SETTLE_DELAY s) before re-checking..."
+    sleep "$SETTLE_DELAY"
+  else
+    sleep "${RETRY_DELAY:-2}"
+  fi
 done
