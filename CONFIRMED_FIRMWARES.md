@@ -46,3 +46,6 @@ Last updated: 2026-12-30
 ## Add a report
 
 Tested another firmware? Open an issue with the [firmware-support template](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/new?template=firmware-support.yml) and attach a report from `scripts/collect_logs.py`, or reply with your FW and result on X.
+
+<!-- Grok Build smoke -->
+This was a connectivity test.
