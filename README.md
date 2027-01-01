@@ -34,8 +34,8 @@ Firmware dumps (Sony SPRX binaries) are **not included** in this repository; sup
 
 - Docker + Compose v2 on Linux with host networking (raw sockets are required; the container runs `privileged: true`)
 - PS5 and Docker host on the **same Layer-2 network segment** (same switch/VLAN or direct Ethernet)
-- DHCPv6 **disabled on your router/UniFi** so the container's rogue DHCPv6 server is the only responder
-- PS5 firmware in the supported range (`2.00–13.60`, tested with `13.00`)
+- DHCPv6 **disabled on your router/UniFi** so the container's rogue DHCPv6 server is the only responder (or set `WIFI_WORKAROUND=1` to win the race anyway, see [Wi-Fi / router with DHCPv6](#wifi--router-with-dhcpv6-wifi_workaround1))
+- PS5 firmware in the supported range (`2.00–13.60`, tested with `13.00` and `13.60`)
 - For the default mode: a pldmgr setup on the PS5 (`/data/pldmgr/autoload.txt`), or use `--use-config` to push ELF files from the host instead
 
 > **No router or hotspot needed.** Any Linux host (Raspberry Pi, mini-PC, NAS, or bridged Linux VM) on the same LAN / Layer-2 segment works, as long as DHCPv6 is disabled on the main router.
@@ -72,6 +72,37 @@ RELAPSE: DONE — DHCPv6 thread exited, TCP closed
 
 After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive. If pldmgr is configured, the payloads from `/data/pldmgr/autoload.txt` start automatically.
 
+### Wi-Fi / router with DHCPv6 (`WIFI_WORKAROUND=1`)
+
+By default the exploit can only win if it is the only DHCPv6 server on the
+link (DHCPv6 off on the router). When that is not possible — the PS5 is on
+Wi-Fi, or the router is also a DHCPv6 server — set `WIFI_WORKAROUND=1` and
+`PS5_MAC`.
+
+How it works:
+
+1. **RA flood** — the guard sends the exploit's Router Advertisement (M=1, O=1)
+   every 100 ms instead of every 2 s, so a cold-booting console always sees it
+   and starts DHCPv6.
+2. **ND poison** — the guard sends unsolicited Neighbor Advertisements (type
+   136, Override flag) to the router for the PS5 link-local address, with the
+   host MAC as target link-layer address. The router then sends the PS5-bound
+   unicast Advertise/Reply to the host MAC. The PS5 sees only the host's
+   Advertise, so the exploit wins the exchange. On exit the real mapping is
+   restored.
+
+Requirements and limits:
+
+- The PS5 and the host must still share the Layer-2 segment. The workaround
+  changes who receives the router's reply, not the reachability.
+- The router link-local and MAC are read from the default IPv6 route and the
+  neighbour table; override with `ROUTER_LL` / `ROUTER_MAC` if needed.
+- Set `PS5_MAC` (recommended). Without it the RA flood still runs, but ND
+  poison is skipped because the PS5 link-local is unknown.
+- Linux only (`ip` command, `AF_PACKET` raw socket, root).
+
+Standalone (diagnostics): `sudo python3 wifi_l2.py --iface wlan0 --ps5-mac aa:bb:cc:dd:ee:ff --duration 600`.
+
 ### Configuration
 
 `.env` (or environment variables) controls `docker-compose.yml`:
@@ -84,6 +115,9 @@ After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive.
 | `PS5_LL` | empty | Optional PS5 IPv6 link-local address filter (useful on busy LANs) |
 | `PS5_MAC` | empty | Optional PS5 MAC address; derives the link-local via EUI-64 if `PS5_LL` is empty |
 | `PAYLOAD` | `relapse` | Exploit payload name |
+| `WIFI_WORKAROUND` | `0` | `1` arms the fast RA flood + ND poison (Wi-Fi / router with DHCPv6) |
+| `ROUTER_LL` | auto | Optional router link-local for the ND poison |
+| `ROUTER_MAC` | auto | Optional router MAC for the ND poison |
 | `RETRY_DELAY` | `2` | Seconds between failed whole-cycle retries |
 | `KASLR_SETTLE_US` | `0` | Optional settle window (us) before the KASLR route socket (e.g. `300000` on 4.51) |
 | `PAYLOAD_DELAY` | `0` | Optional seconds to wait after elfldr comes up before pushing payloads (e.g. `15` on 4.51) |
@@ -183,7 +217,7 @@ This writes `ps5-autoload-report-YYYYMMDD-HHMMSS.md` containing git/version info
 
 Common issues:
 
-- **No Solicit / ASLR timeout**: PS5 and host must share an L2 segment; disable DHCPv6 on the router; make sure IPv6/link-local is enabled on `IFACE`; cold-boot the PS5 once. Waking from rest mode resumes the old session instead of making a fresh DHCPv6 request.
+- **No Solicit / ASLR timeout**: PS5 and host must share an L2 segment; disable DHCPv6 on the router (or set `WIFI_WORKAROUND=1` with `PS5_MAC` when you cannot); make sure IPv6/link-local is enabled on `IFACE`; cold-boot the PS5 once. Waking from rest mode resumes the old session instead of making a fresh DHCPv6 request.
 - **One attempt per boot**: after a failed attempt, power-cycle the PS5 completely (cold boot); retrying without a reboot often fails because lease/buffer state is already consumed.
 - **Duplicate runners**: stop/disable any old systemd service or manual loop before using Docker Compose.
 - **Collector shows `ftpsrv` down but `elfldr` up**: check `/data/pldmgr/autoload.txt` and give pldmgr a few seconds to start payloads.
