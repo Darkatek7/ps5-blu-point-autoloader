@@ -27,6 +27,17 @@ class WifiL2PacketTests(unittest.TestCase):
                          "fe80::5eff:fe00:5301")
         self.assertIsNone(wifi_l2.mac_to_link_local("not-a-mac"))
 
+    def test_checksum_pads_odd_payload(self):
+        src = wifi_l2.socket.inet_pton(wifi_l2.socket.AF_INET6, HOST_LL)
+        dst = wifi_l2.socket.inet_pton(wifi_l2.socket.AF_INET6, "ff02::1")
+        payload = b"\x80\x00\x00"
+        data = src + dst + (3).to_bytes(4, "big") + b"\x00\x00\x00\x3a"
+        data += payload + b"\x00"
+        total = sum((data[i] << 8) + data[i + 1] for i in range(0, len(data), 2))
+        while total >> 16:
+            total = (total & 0xFFFF) + (total >> 16)
+        self.assertEqual(wifi_l2.checksum6(src, dst, payload), (~total) & 0xFFFF)
+
     def test_ra_frame(self):
         frame = wifi_l2.build_ra(HOST_MAC, src_ip=HOST_LL)
         self.assertEqual(frame[:6], b"\x33\x33\x00\x00\x00\x01")

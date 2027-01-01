@@ -83,6 +83,8 @@ def checksum6(src, dst, payload):
     """ICMPv6 checksum over the IPv6 pseudo-header and the ICMPv6 payload."""
     pseudo = src + dst + struct.pack("!I", len(payload)) + b"\x00\x00\x00\x3a"
     data = pseudo + payload
+    if len(data) & 1:
+        data += b"\x00"
     total = 0
     for i in range(0, len(data), 2):
         total += (data[i] << 8) + data[i + 1]
