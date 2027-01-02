@@ -2,6 +2,11 @@
 
 All notable changes to the PS5 blu-point autoloader are documented here.
 
+## [Unreleased]
+
+### Changed
+- GitHub Actions upgraded to Node 24-compatible major versions (`actions/checkout@v7`, `actions/setup-python@v7`, Docker actions v4/v6/v7).
+
 ## [0.2.0] - 2027-01-02
 
 ### Added
