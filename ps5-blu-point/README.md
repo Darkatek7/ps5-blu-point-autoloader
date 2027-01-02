@@ -82,7 +82,7 @@ When the PS5 performs "Test Internet Connection" (or boots with networking enabl
 
 ## Usage
 
-All tools require root/admin for raw socket access. On Linux, use `sudo`. On Windows, run from an admin PowerShell and install [Scapy](https://scapy.readthedocs.io/) + [Npcap](https://npcap.com/) for Router Advertisement support.
+All tools require root/admin for raw socket access. On Linux, use `sudo`. On Windows, run from an admin PowerShell and install [Scapy](https://scapy.readthedocs.io/) + [Npcap](https://npcap.com/) for Router Advertisement support. On macOS, install [Scapy](https://scapy.readthedocs.io/) (`pip install scapy`); Router Advertisements are sent through Scapy/BPF because macOS blocks raw ICMPv6 RAs from userspace.
 
 ### Vulnerability Test (any firmware)
 
@@ -149,6 +149,7 @@ Use the `InterfaceIndex` value with `--ifindex`.
 - Python 3.8+
 - Linux: root/sudo for raw sockets
 - Windows: admin PowerShell, [Scapy](https://scapy.readthedocs.io/) (`pip install scapy`), [Npcap](https://npcap.com/)
+- macOS: root/sudo, [Scapy](https://scapy.readthedocs.io/) (`pip install scapy`) for Router Advertisement sending
 - PS5 and host on the same L2 network segment
 
 ## How It Works

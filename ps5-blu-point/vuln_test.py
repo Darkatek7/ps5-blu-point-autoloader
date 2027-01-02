@@ -354,7 +354,11 @@ def send_ra():
             sendp(pkt, iface=iface, verbose=False)
         except ImportError:
             print('[!] Scapy not installed — cannot send RA.')
-            print('    pip install scapy')
+            if IS_WINDOWS:
+                print('    pip install scapy  +  install Npcap from npcap.com')
+            else:
+                print('    pip install scapy')
+            print('    Trigger "Test Internet Connection" anyway.')
         except Exception as e:
             print(f'[!] RA send failed: {e}')
     else:

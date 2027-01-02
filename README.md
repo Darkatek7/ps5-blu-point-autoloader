@@ -224,7 +224,7 @@ python3 blu_autoload.py --dry-run
 
 `autoload.txt` format: one ELF filename per line (relative to `--payload-dir`), `#` comments, `!<ms>` delay before the next payload.
 
-Manual host mode needs Python 3.8+ and root/sudo; on Windows, use Scapy + Npcap for Router Advertisements (see `ps5-blu-point/README.md`).
+Manual host mode needs Python 3.8+ and root/sudo; on Windows use Scapy + Npcap for Router Advertisements, and on macOS use Scapy (`pip install scapy`) — see `ps5-blu-point/README.md`.
 
 ## Troubleshooting
 
@@ -252,7 +252,7 @@ Common issues:
 Yes. After the exploit finishes, `elfldr` listens on port `9021`, so you can push payloads manually once. Alternatively, use `--use-config` to push host-side ELF files listed in `autoload.txt` (see [Manual usage](#manual-usage-without-docker)).
 
 **Can I run this with Docker Desktop on Windows or macOS?**
-Not reliably. `network_mode: host` does not pass raw sockets cleanly on Docker Desktop. Use a real Linux host, Raspberry Pi, or bridged Linux VM. On Windows you can also use the manual Scapy + Npcap path described in [`ps5-blu-point/README.md`](ps5-blu-point/README.md).
+Not reliably. `network_mode: host` does not pass raw sockets cleanly on Docker Desktop. Use a real Linux host, Raspberry Pi, or bridged Linux VM. For manual runs without Docker, Windows uses Scapy + Npcap and macOS uses Scapy (`pip install scapy`) for Router Advertisements — see [`ps5-blu-point/README.md`](ps5-blu-point/README.md).
 
 **Does this work on an ESP32 or LuckFox Pico?**
 LuckFox Pico and other small Linux SBCs work well as a dedicated LAN box. ESP32 is not supported by this Python/Docker stack.

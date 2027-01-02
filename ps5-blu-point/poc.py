@@ -368,7 +368,11 @@ def send_ra():
                    f'(M=1 O=1 prefix=2001:0d20::/64 mac={":".join(f"{b:02x}" for b in mac)})')
         except ImportError:
             print('[!] Scapy not installed — cannot send RA.')
-            print('    pip install scapy')
+            if IS_WINDOWS:
+                print('    pip install scapy  +  Npcap from npcap.com')
+            else:
+                print('    pip install scapy')
+            print('    Trigger "Test Internet Connection" anyway.')
             return False
         except Exception as e:
             print(f'[!] RA send failed: {e}')

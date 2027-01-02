@@ -4,6 +4,9 @@ All notable changes to the PS5 blu-point autoloader are documented here.
 
 ## [Unreleased]
 
+### Fixed
+- Manual macOS runs route Router Advertisement sending through Scapy/BPF, fixing Errno 42 from the Linux-only raw-socket/ICMPv6 path (PR #6).
+
 ### Changed
 - GitHub Actions upgraded to Node 24-compatible major versions (`actions/checkout@v7`, `actions/setup-python@v7`, Docker actions v4/v6/v7).
 
