@@ -42,14 +42,25 @@ Firmware dumps (Sony SPRX binaries) are **not included** in this repository; sup
 
 ## Quick start (Docker Compose)
 
+Prebuilt images are published to the GitHub Container Registry for `linux/amd64` and `linux/arm64`:
+
 ```bash
 git clone https://github.com/Darkatek7/ps5-blu-point-autoloader.git
 cd ps5-blu-point-autoloader
 
 cp .env.example .env
 # edit .env: IFACE, TARGET_IP, FIRMWARE (optionally PS5_LL)
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker logs -f ps5-autoload
+```
+
+The image is `ghcr.io/darkatek7/ps5-blu-point-autoloader:latest` (tags `latest`, `main`, version tags and commit SHAs).
+
+To build locally instead (for example after editing code in this checkout):
+
+```bash
+docker compose up -d --build
 ```
 
 Then cold-boot the PS5 normally (or trigger a network reconnect). The container sends IPv6 Router Advertisements and waits for the PS5's DHCPv6 Solicit.
@@ -163,10 +174,18 @@ Saved settings live in `/data/webui-config.json` on the `ps5-autoload-data` volu
 
 A configuration error (exit code 2) is shown in the UI status instead of spinning in a restart loop. Stop / Restart / container SIGTERM terminate the autoloader process group.
 
-`ps5-blu-point/` is bind-mounted read-only; code changes take effect on the next container cycle without rebuilding. Rebuild after changing `blu_autoload.py`, `autoloader.elf`, or the entrypoint:
+`ps5-blu-point/` is bind-mounted read-only; code changes take effect on the next container cycle without rebuilding. Rebuild after changing `blu_autoload.py`, `wifi_l2.py`, `webui.py`, `autoloader.elf`, or the entrypoint:
 
 ```bash
+# local source build
 docker compose up -d --build
+```
+
+To update a deployed prebuilt image:
+
+```bash
+docker compose pull
+docker compose up -d
 ```
 
 Host reboot: the container restarts itself (`restart: unless-stopped`).

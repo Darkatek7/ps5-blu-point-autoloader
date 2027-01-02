@@ -1,7 +1,7 @@
 services:
   ps5-autoload:
     build: .
-    image: ps5-blu-autoload:local
+    image: ghcr.io/darkatek7/ps5-blu-point-autoloader:latest
     container_name: ps5-autoload
     network_mode: host
     privileged: true

@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.13"
       - name: Compile Python sources
-        run: python3 -m compileall -q blu_autoload.py webui.py ps5-blu-point scripts tests
+        run: python3 -m compileall -q blu_autoload.py webui.py wifi_l2.py ps5-blu-point scripts tests
       - name: Unit tests
         run: python3 -m unittest discover -s tests -v
       - name: Offline chain checks (all 56 firmware versions)
@@ -22,3 +22,5 @@ jobs:
         run: python3 scripts/collect_logs.py --help >/dev/null
       - name: Docker image build
         run: docker build -t ps5-blu-autoload:ci .
+      - name: Docker image smoke test
+        run: docker run --rm --entrypoint python3 ps5-blu-autoload:ci -c "import blu_autoload, webui, wifi_l2; print('imports ok')"
