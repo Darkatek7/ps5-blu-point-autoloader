@@ -22,6 +22,9 @@ services:
       WEBUI_HOST: "${WEBUI_HOST:-0.0.0.0}"
       WEBUI_AUTO_START: "${WEBUI_AUTO_START:-}"
       AUTO_START: "${AUTO_START:-}"
+      WIFI_WORKAROUND: "${WIFI_WORKAROUND:-0}"
+      ROUTER_LL: "${ROUTER_LL:-}"
+      ROUTER_MAC: "${ROUTER_MAC:-}"
       DATA_DIR: "${DATA_DIR:-/data}"
     volumes:
       # Read-only bind mount so exploit changes apply without rebuilding.

@@ -61,7 +61,9 @@ The PS5 needs NO special IPv6 setup: DHCPv6 is link-local, and the TCP pivot /
 elfldr push use the PS5's normal IPv4 address. The PS5-side prerequisite for
 the default mode is a working pldmgr setup (/data/pldmgr/autoload.txt).
 Turn DHCPv6 off on your router so the rogue DHCPv6 server is the only one
-answering the PS5's Solicit.
+answering the PS5's Solicit. If you cannot (Wi-Fi, or a router you do not
+control), set WIFI_WORKAROUND=1: wifi_l2.py floods RAs and ND-poisons the
+router so the host wins the race (see README).
 """
 
 import argparse
@@ -71,6 +73,8 @@ import socket
 import subprocess
 import sys
 import time
+
+import wifi_l2
 
 # elfldr serves payloads here. 9020 is only the exploit's temporary pivot.
 DEFAULT_ELFLDR_PORT = 9021
@@ -92,20 +96,7 @@ def env(name, default=None):
 
 def mac_to_link_local(mac):
     """Derive the IPv6 link-local address from a MAC (EUI-64, U/L bit flipped)."""
-    if not mac:
-        return None
-    compact = mac.replace(":", "").replace("-", "").strip()
-    if len(compact) != 12:
-        return None
-    try:
-        b = bytes.fromhex(compact)
-    except ValueError:
-        return None
-    b0 = b[0] ^ 0x02
-    # Canonical form (RFC 5952) so string comparison with inet_ntop works
-    # even when the first hextet has a leading zero (e.g. fe80::2e4:...).
-    return str(ipaddress.IPv6Address(
-        f"fe80::{b0:02x}{b[1]:02x}:{b[2]:02x}ff:fe{b[3]:02x}:{b[4]:02x}{b[5]:02x}"))
+    return wifi_l2.mac_to_link_local(mac)
 
 
 def interface_names():
@@ -140,6 +131,9 @@ def validate_config(args):
             return f"invalid PS5_MAC / --ps5-mac: {args.ps5_mac!r} (expected aa:bb:cc:dd:ee:ff)"
         args.ps5_ll = derived
         print(f"[*] PS5 link-local: {derived} (derived from PS5_MAC {args.ps5_mac})")
+    if getattr(args, "wifi_workaround", False) and not args.ps5_ll:
+        print("[!] WIFI_WORKAROUND is on but no PS5_MAC / PS5_LL is set: the ND "
+              "poison needs the PS5 link-local (the RA flood still runs).")
     if args.retry_delay < 0:
         return "RETRY_DELAY / --retry-delay must be >= 0"
     if args.payload_delay < 0:
@@ -286,7 +280,31 @@ def push_payload(host, port, path, retries=3, settle=0.25):
 # ──────────────────────────── orchestration ────────────────────────────
 
 def do_cycle(args, steps):
-    """One full exploit -> wait -> push cycle. Returns True on success."""
+    """One full exploit -> wait -> push cycle. Returns True on success.
+
+    With --wifi-workaround the L2 guard (fast RA flood + ND poison) is armed
+    for the whole cycle and stopped (mapping restored) when the cycle ends.
+    """
+    guard = None
+    if getattr(args, "wifi_workaround", False):
+        guard = wifi_l2.L2Guard(args.iface, ps5_mac=args.ps5_mac,
+                                ps5_ll=args.ps5_ll,
+                                router_ll=getattr(args, "router_ll", None),
+                                router_mac=getattr(args, "router_mac", None))
+        try:
+            guard.start()
+        except Exception as e:
+            print(f"[!] L2 workaround failed to start: {e}")
+            guard = None
+    try:
+        return _do_cycle(args, steps)
+    finally:
+        if guard is not None:
+            guard.stop()
+
+
+def _do_cycle(args, steps):
+    """Body of do_cycle: exploit, then push the payloads."""
     # 1) kernel exploit (unless elfldr is already up)
     if not args.skip_exploit:
         rc = run_exploit(args.exploit_path, args.iface, args.target_ip,
@@ -419,6 +437,17 @@ def main():
                     default=int(env("ELFLDR_PORT", env("ELFDR_PORT", DEFAULT_ELFLDR_PORT))),
                     help="elfldr payload port (9021; NOT the 9020 exploit pivot) "
                          "[env: ELFLDR_PORT / ELFDR_PORT]")
+    ap.add_argument("--wifi-workaround", action="store_true",
+                    default=env("WIFI_WORKAROUND", "").lower() in ("1", "true", "yes"),
+                    help="fast RA flood + ND poison so the host wins the DHCPv6 race "
+                         "on Wi-Fi or on a LAN whose router is also a DHCPv6 server "
+                         "[env: WIFI_WORKAROUND]")
+    ap.add_argument("--router-ll", default=env("ROUTER_LL"),
+                    help="router link-local for the ND poison (default: default IPv6 "
+                         "route) [env: ROUTER_LL]")
+    ap.add_argument("--router-mac", default=env("ROUTER_MAC"),
+                    help="router MAC for the ND poison (default: IPv6 neighbour "
+                         "table) [env: ROUTER_MAC]")
     ap.add_argument("--skip-exploit", action="store_true",
                     help="don't run exploit.py; only push payloads to an already-running elfldr")
     ap.add_argument("--wait-timeout", type=float, default=30.0,

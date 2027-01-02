@@ -43,6 +43,9 @@ CONFIG_KEYS = (
     "PAYLOAD_DELAY",
     "ELFLDR_PORT",
     "AUTO_START",
+    "WIFI_WORKAROUND",
+    "ROUTER_LL",
+    "ROUTER_MAC",
 )
 
 DEFAULTS = {
@@ -57,6 +60,9 @@ DEFAULTS = {
     "PAYLOAD_DELAY": str(blu_autoload.DEFAULT_PAYLOAD_DELAY),
     "ELFLDR_PORT": str(blu_autoload.DEFAULT_ELFLDR_PORT),
     "AUTO_START": "0",
+    "WIFI_WORKAROUND": "0",
+    "ROUTER_LL": "",
+    "ROUTER_MAC": "",
 }
 
 TRUTHY = {"1", "true", "yes", "on"}
@@ -130,6 +136,9 @@ def seed_defaults_from_env() -> dict:
         "KASLR_SETTLE_US": ("KASLR_SETTLE_US",),
         "PAYLOAD_DELAY": ("PAYLOAD_DELAY",),
         "ELFLDR_PORT": ("ELFLDR_PORT", "ELFDR_PORT"),
+        "WIFI_WORKAROUND": ("WIFI_WORKAROUND",),
+        "ROUTER_LL": ("ROUTER_LL",),
+        "ROUTER_MAC": ("ROUTER_MAC",),
     }
     for key, env_names in mapping.items():
         for env_name in env_names:
@@ -148,7 +157,7 @@ def normalize_config(raw: dict | None) -> dict:
             if key in raw and raw[key] is not None:
                 cfg[key] = raw[key]
     for key in CONFIG_KEYS:
-        if key == "AUTO_START":
+        if key in ("AUTO_START", "WIFI_WORKAROUND"):
             cfg[key] = "1" if is_truthy(cfg[key]) else "0"
         else:
             cfg[key] = "" if cfg[key] is None else str(cfg[key]).strip()
