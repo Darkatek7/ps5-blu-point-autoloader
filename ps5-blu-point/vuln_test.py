@@ -335,12 +335,13 @@ def send_ra():
     ra += b'\x20\x01\x0d\x20' + b'\x00' * 12
     ra += struct.pack('BB', 1, 1) + mac
 
-    if IS_WINDOWS:
+    if IS_WINDOWS or sys.platform == 'darwin':
         try:
             from scapy.all import (
                 IPv6, ICMPv6ND_RA, ICMPv6NDOptPrefixInfo,
                 ICMPv6NDOptSrcLLAddr, sendp, Ether
             )
+            iface = _scapy_iface or _ifname
             pkt = (Ether(dst='33:33:00:00:00:01') /
                    IPv6(dst='ff02::1', hlim=255) /
                    ICMPv6ND_RA(M=1, O=1, routerlifetime=1800) /
@@ -350,11 +351,10 @@ def send_ra():
                        prefix='2001:0d20::') /
                    ICMPv6NDOptSrcLLAddr(
                        lladdr=':'.join(f'{b:02x}' for b in mac)))
-            sendp(pkt, iface=_scapy_iface, verbose=False)
+            sendp(pkt, iface=iface, verbose=False)
         except ImportError:
             print('[!] Scapy not installed — cannot send RA.')
-            print('    pip install scapy  +  install Npcap from npcap.com')
-            print('    Trigger "Test Internet Connection" anyway.')
+            print('    pip install scapy')
         except Exception as e:
             print(f'[!] RA send failed: {e}')
     else:
