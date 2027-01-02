@@ -2,7 +2,7 @@
 
 Which PS5 firmwares have actually been run on real hardware with this autoloader, based on community reports on X, GitHub issues and merged PRs. Offset tables existing for a firmware only means the chain builds offline, not that anyone has booted it on a console.
 
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 ## Status
 
@@ -42,6 +42,7 @@ Last updated: 2026-12-30
 | Firmware | Report | Source |
 |---|---|---|
 | 4.03 | @0xCryptoAdiict: "testing it and it crashes". Posted 2026-12-27 05:27 (Vienna), before the 4.51 fixes from PR #4 were merged (19:39 Vienna), so it may have been the old 4.x bugs. Not retested since. On 2026-12-28 they added that on 4.03 KStuff-ng 1.06 doesn't load, so shadowmount+ can't load either. | [X reply](https://x.com/0xCryptoAdiict/status/2137042759005712638), [later reply](https://x.com/0xCryptoAdiict/status/2137379918476624250) |
+| 5.50 | Two failing reports: #20 reached the allproc lookup, then timed out on the first kernel batch read after switching the sysctl window high dword; #22 failed with `Echo failed (0B)` right after sending the Relapse bootstrap over Wi-Fi. The 5.50 `oid_c` offset table still carried `0x02A5EF6C/0x02A5EF70` (the 5.00/5.10 window, 0x140 short of the 5.50 addresses); corrected to `0x02A5F0AC/0x02A5F0B0` from upstream `ps5-blu-point` (pending hardware retest). #22 may additionally need the Wi-Fi/router DHCPv6 workaround. | [Issue #20](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/20), [Issue #22](https://github.com/Darkatek7/ps5-blu-point-autoloader/issues/22) |
 
 ## Add a report
 

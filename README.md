@@ -72,6 +72,8 @@ RELAPSE: DONE — DHCPv6 thread exited, TCP closed
 
 After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive. If pldmgr is configured, the payloads from `/data/pldmgr/autoload.txt` start automatically.
 
+`*** done: all payloads pushed ***` only confirms that the host uploaded the payload(s) to elfldr. The PS5-side autoloader/pldmgr continues running the payload list afterwards, including any `!<ms>` delays in its `autoload.txt`; the host log can therefore say "done" before the last PS5 payload has finished starting.
+
 ### Configuration
 
 `.env` (or environment variables) controls `docker-compose.yml`:
@@ -86,7 +88,7 @@ After success: elfldr listens on `9021`, ftpsrv on `2121`, and IPv4 stays alive.
 | `PAYLOAD` | `relapse` | Exploit payload name |
 | `RETRY_DELAY` | `2` | Seconds between failed whole-cycle retries |
 | `KASLR_SETTLE_US` | `0` | Optional settle window (us) before the KASLR route socket (e.g. `300000` on 4.51) |
-| `PAYLOAD_DELAY` | `0` | Optional seconds to wait after elfldr comes up before pushing payloads (e.g. `15` on 4.51) |
+| `PAYLOAD_DELAY` | `0` | Optional seconds to wait after elfldr comes up before pushing payloads (e.g. `15` on 10.01 or 4.51 if kstuff-ng reports not loaded) |
 | `ELFLDR_PORT` | `9021` | Payload port served by elfldr after the exploit |
 | `WEBUI_ENABLED` | `0` | Optional Web UI. Off by default; accepts `1`, `true`, `yes` (case-insensitive) |
 | `WEBUI_PORT` | `9055` | Web UI listen port (used only when `WEBUI_ENABLED` is on) |
@@ -187,6 +189,8 @@ Common issues:
 - **One attempt per boot**: after a failed attempt, power-cycle the PS5 completely (cold boot); retrying without a reboot often fails because lease/buffer state is already consumed.
 - **Duplicate runners**: stop/disable any old systemd service or manual loop before using Docker Compose.
 - **Collector shows `ftpsrv` down but `elfldr` up**: check `/data/pldmgr/autoload.txt` and give pldmgr a few seconds to start payloads.
+- **`kstuff not found` / downstream payloads fail on 10.01 or 4.51**: set `PAYLOAD_DELAY=15` in `.env` and rebuild/recreate the container, so kstuff-ng has time to initialize before the payload list starts.
+- **Host says `done` before payloads finish**: expected; the host only finishes the upload to elfldr. The PS5-side autoloader keeps running the list (and its `!<ms>` delays) asynchronously.
 - **Firmware fails at a stage**: open a firmware-support issue with the collected report and the exact firmware version.
 
 ## FAQ

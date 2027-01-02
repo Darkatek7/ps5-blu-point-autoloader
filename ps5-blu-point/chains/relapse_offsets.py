@@ -175,7 +175,7 @@ RELAPSE_OFFSETS = {
                'arg1Byte1': 0x0273C841, 'arg1Value': 0x0273C818, 'deadSink': 0x0273C848},
         oid_b={'kind': 0x0273C714, 'kindByte3': 0x0273C717, 'arg1': 0x0273C718,
                'arg1Value': 0x0273C630, 'visible': 0x0273C750},
-        oid_c={'kind': 0x02A5EF6C, 'arg1': 0x02A5EF70, 'arg1Value': 0x0741327C, 'mib': [9, 8]},
+        oid_c={'kind': 0x02A5F0AC, 'arg1': 0x02A5F0B0, 'arg1Value': 0x0741327C, 'mib': [9, 8]},
         walk_counter=0x07413278, node_mutex=0x01A3EFB8, rodata_probe=0x01075165,
     ),
     '6.00': _relapse(

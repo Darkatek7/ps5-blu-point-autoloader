@@ -40,6 +40,14 @@ class FirmwareTablesTests(unittest.TestCase):
         missing = [fw for fw in full if "aio_submit_read" not in LK_WRAPPERS[fw]]
         self.assertEqual(missing, [])
 
+    def test_5_50_relapse_oid_c_offsets(self):
+        # 5.50 has its own OID C addresses (the 5.00/5.10 values made the
+        # first kernel window switch after allproc lookup hang, issue #20).
+        oid_c = RELAPSE_OFFSETS["5.50"]["oid_c"]
+        self.assertEqual(oid_c["kind"], 0x02A5F0AC)
+        self.assertEqual(oid_c["arg1"], 0x02A5F0B0)
+        self.assertEqual(RELAPSE_OFFSETS["5.50"]["walk_counter"], 0x07413278)
+
 
 if __name__ == "__main__":
     unittest.main()

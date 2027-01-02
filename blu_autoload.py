@@ -479,6 +479,10 @@ def main():
         print(f"\n=== cycle {attempt} ===")
         if do_cycle(args, steps):
             print("\n*** done: all payloads pushed ***")
+            print("    Host upload finished. The PS5-side autoloader/pldmgr runs "
+                  "the payloads asynchronously; delays in autoload.txt (and "
+                  "PAYLOAD_DELAY for kstuff-ng on some firmwares) are still part "
+                  "of that PS5-side sequence.")
             return EXIT_OK
         if getattr(args, "_config_error", False):
             print("\n[-] configuration error: fix the settings and restart")
