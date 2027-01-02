@@ -96,6 +96,14 @@ class WifiL2ParseTests(unittest.TestCase):
         self.assertIsNone(wifi_l2.parse_neigh_mac("", ROUTER_LL))
 
 
+class WifiDockerTests(unittest.TestCase):
+    def test_dockerfile_copies_wifi_l2(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "Dockerfile"), encoding="utf-8") as fh:
+            dockerfile = fh.read()
+        self.assertIn("wifi_l2.py", dockerfile)
+
+
 class WifiWebuiConfigTests(unittest.TestCase):
     def test_webui_seeds_and_normalizes_wifi_keys(self):
         import webui
